@@ -79,4 +79,13 @@
     <string name="original_error">मूळ बिल उघडता आले नाही. जोडणी आणि दस्तऐवज दर्शक तपासा.</string>
     <string name="over_order">बिल आदेशापेक्षा %1$s जास्त</string>
     <string name="under_order">बिल आदेशापेक्षा %1$s कमी</string>
+    <string name="no_matches">या यादीत जुळणारी बिले नाहीत.</string>
+    <string name="review_queue">तपासणीची बिले</string>
+    <string name="weekly_budget">साप्ताहिक मर्यादा</string>
+    <string name="more">आणखी बिले पहा</string>
+    <string name="percent_used">साप्ताहिक मर्यादेच्या %1$d%% रक्कम दिली</string>
+    <string name="cancel">रद्द करा</string>
+    <string name="sign_out">चाचणी सत्रातून बाहेर पडा</string>
+    <string name="save_original">मूळ बिल जतन करा</string>
+    <string name="full_preview">पूर्ण दस्तऐवज पहा</string>
 </resources>

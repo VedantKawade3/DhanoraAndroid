@@ -100,7 +100,14 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: ServiceError) {
-                screen = previous.copy(busy = false, failure = Failure(if (error.code.isBlank() || error.code == "network") networkFailure else error.code, error.message))
+                if (error.status == 401 && previous.connected && error.code != "invalid_login") {
+                    session = null
+                    val dashboard = withContext(Dispatchers.IO) { localRepo().dashboard() }
+                    screen = Screen(dashboard = dashboard, draft = loadDraft(false), failure = Failure("session_expired"))
+                } else {
+                    val code = error.code.takeUnless { it.isBlank() || it == "network" } ?: networkFailure
+                    screen = previous.copy(busy = false, failure = Failure(code, error.message))
+                }
             } catch (_: Exception) {
                 screen = previous.copy(busy = false, failure = Failure(networkFailure))
             }
@@ -112,11 +119,22 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         previous.copy(dashboard = dashboard, failure = null)
     }
 
+    fun loadMore() = launch { previous ->
+        val dashboard = previous.dashboard ?: return@launch previous
+        val connection = session ?: return@launch previous
+        previous.copy(dashboard = withContext(Dispatchers.IO) { ConnectedBills(connection).nextPage(dashboard) })
+    }
+
     fun connect(url: String, token: String) = launch {
         val target = runCatching { billEndpoint(url) }.getOrElse { throw ServiceError(400, "invalid_endpoint", "") }
         if (token.isBlank()) throw ServiceError(400, "missing_session", "")
         val connectedSession = Session(target, token.trim())
-        val dashboard = withContext(Dispatchers.IO) { ConnectedBills(connectedSession).dashboard() }
+        val dashboard = try {
+            withContext(Dispatchers.IO) { ConnectedBills(connectedSession).dashboard() }
+        } catch (error: ServiceError) {
+            if (error.status == 401) throw ServiceError(401, "invalid_login", "")
+            throw error
+        }
         session = connectedSession
         endpoint = url.trim()
         prefs.edit().putString("endpoint", endpoint).apply()
@@ -157,17 +175,43 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         previous.copy(detail = detail, dashboard = dashboard ?: previous.dashboard, failure = null)
     }
 
-    fun openOriginal(id: String, open: (File, String) -> Unit) = launch("original_error") { previous ->
+    fun openOriginal(id: String, open: (File, String) -> Unit) = presentDocument(open) { file ->
+        repository().original(id, file)
+    }
+
+    fun openDraft(open: (File, String) -> Unit) = presentDocument(open) { file ->
+        val draft = requireNotNull(screen.draft)
+        draft.file.copyTo(file, overwrite = true)
+        draft.mime
+    }
+
+    private fun presentDocument(open: (File, String) -> Unit, prepare: (File) -> String) = launch("original_error") { previous ->
         val folder = File(app.cacheDir, "originals").also { it.mkdirs() }
         val file = File.createTempFile("bill-", ".document", folder)
         try {
-            val type = withContext(Dispatchers.IO) { repository().original(id, file) }
+            val type = withContext(Dispatchers.IO) { prepare(file) }
             open(file, type)
         } catch (error: Exception) {
             file.delete()
             throw error
         }
         previous
+    }
+
+    fun saveCopy(file: File, uri: Uri) = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) {
+                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                    file.inputStream().use { it.copyTo(output) }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            screen = screen.copy(failure = Failure("original_error"))
+        } finally {
+            file.delete()
+        }
     }
 
     fun closeDetail() {
