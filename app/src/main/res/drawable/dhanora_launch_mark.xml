@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/dhanora_launch_artboard"
+    android:height="@dimen/dhanora_launch_artboard"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- Centre the original 100-by-89 symbol in the transparent artboard. -->
+    <group
+        android:scaleX="0.88"
+        android:scaleY="0.88"
+        android:translateX="100"
+        android:translateY="104.84">
+        <group android:name="invoice">
+            <path
+                android:fillColor="#10B981"
+                android:pathData="M 0,0 H 65 C 82.1,0 96,13.9 96,31 V 34 H 81 Q 79.2,34 78.2,35.6 L 72.8,44.1 Q 71.5,46 69.2,46 H 58 Q 55,46 55,43 V 34 H 48.3 Q 46.5,34 45.5,35.6 L 40.1,44.1 Q 38.8,46 36.5,46 H 0 Z" />
+        </group>
+        <group android:name="purchaseOrder">
+            <path
+                android:fillColor="#102F28"
+                android:pathData="M 4,54 H 38.7 Q 43.3,54 46,49.9 L 47.9,47 Q 49.8,54 58,54 H 71.4 Q 76.3,54 79,49.9 L 84.2,42 H 100 V 89 H 35 C 17.9,89 4,75.1 4,58 Z" />
+        </group>
+    </group>
+</vector>

@@ -31,8 +31,35 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
     buildFeatures {
         compose = true
+    }
+}
+
+abstract class PackageDemoAssets : DefaultTask() {
+    @get:InputDirectory abstract val handoff: DirectoryProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:javax.inject.Inject abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun packageAssets() = files.sync {
+        from(handoff) { include("demo.json", "samples/**") }
+        into(output)
+    }
+}
+
+val packageDemoAssets = tasks.register<PackageDemoAssets>("packageDemoAssets") {
+    handoff.set(rootProject.layout.projectDirectory.dir("docs/dhanora/shared"))
+    output.set(layout.buildDirectory.dir("generated/dhanoraDemoAssets"))
+}
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(packageDemoAssets, PackageDemoAssets::output)
     }
 }
 
@@ -46,6 +73,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:${libs.versions.lifecycleRuntimeKtx.get()}")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

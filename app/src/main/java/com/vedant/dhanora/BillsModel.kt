@@ -1,0 +1,221 @@
+package com.vedant.dhanora
+
+import android.app.Application
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.util.UUID
+
+internal data class Failure(val code: String, val message: String? = null)
+internal data class Screen(
+    val dashboard: Dashboard? = null,
+    val detail: JSONObject? = null,
+    val draft: Draft? = null,
+    val connected: Boolean = false,
+    val busy: Boolean = false,
+    val failure: Failure? = null
+)
+
+internal class BillsModel(private val app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("dhanora_workspace", 0)
+    private val directory = File(app.noBackupFilesDir, "drafts").also { it.mkdirs() }
+    private var session: Session? = null
+    private var local: LocalBills? = null
+    private fun localRepo() = local ?: LocalBills(app).also { local = it }
+    private fun repository() = session?.let(::ConnectedBills) ?: localRepo()
+    private fun slot(connected: Boolean) = if (connected) "connected" else "local"
+    var screen by mutableStateOf(Screen(draft = loadDraft(false)))
+        private set
+    var marathi by mutableStateOf(prefs.getBoolean("marathi", false))
+        private set
+    var endpoint by mutableStateOf(prefs.getString("endpoint", "").orEmpty())
+        private set
+
+    init { refresh() }
+
+    fun language(value: Boolean) {
+        marathi = value
+        prefs.edit().putBoolean("marathi", value).apply()
+    }
+
+    private fun loadDraft(connected: Boolean): Draft? {
+        val slot = slot(connected)
+        val key = prefs.getString("$slot-key", null) ?: return null
+        val file = File(directory, key)
+        return if (file.isFile) Draft(prefs.getString("$slot-name", "Bill")!!, prefs.getString("$slot-mime", "")!!, key, file) else null
+    }
+
+    private fun saveDraft(connected: Boolean, name: String, mime: String, input: InputStream): Draft {
+        if (mime !in setOf("application/pdf", "image/jpeg", "image/png")) throw ServiceError(415, "unsupported_media_type", "")
+        val old = loadDraft(connected)
+        val key = UUID.randomUUID().toString()
+        val file = File(directory, key)
+        try {
+            file.outputStream().use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_BILL_BYTES) throw ServiceError(413, "file_too_large", "")
+                    output.write(buffer, 0, count)
+                }
+                if (total == 0) throw ServiceError(400, "missing_file", "")
+            }
+            val slot = slot(connected)
+            check(prefs.edit().putString("$slot-key", key).putString("$slot-name", name).putString("$slot-mime", mime).commit())
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+        old?.file?.delete()
+        return Draft(name, mime, key, file)
+    }
+
+    private fun clearDraft(connected: Boolean) {
+        val old = loadDraft(connected) ?: return
+        check(prefs.edit().remove("${slot(connected)}-key").commit())
+        old.file.delete()
+    }
+
+    private fun launch(networkFailure: String = "network", action: suspend (Screen) -> Screen) {
+        if (screen.busy) return
+        val previous = screen
+        screen = previous.copy(busy = true, failure = null)
+        viewModelScope.launch {
+            try {
+                screen = action(previous).copy(busy = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: ServiceError) {
+                screen = previous.copy(busy = false, failure = Failure(if (error.code.isBlank() || error.code == "network") networkFailure else error.code, error.message))
+            } catch (_: Exception) {
+                screen = previous.copy(busy = false, failure = Failure(networkFailure))
+            }
+        }
+    }
+
+    fun refresh() = launch { previous ->
+        val dashboard = withContext(Dispatchers.IO) { repository().dashboard() }
+        previous.copy(dashboard = dashboard, failure = null)
+    }
+
+    fun connect(url: String, token: String) = launch {
+        val target = runCatching { billEndpoint(url) }.getOrElse { throw ServiceError(400, "invalid_endpoint", "") }
+        if (token.isBlank()) throw ServiceError(400, "missing_session", "")
+        val connectedSession = Session(target, token.trim())
+        val dashboard = withContext(Dispatchers.IO) { ConnectedBills(connectedSession).dashboard() }
+        session = connectedSession
+        endpoint = url.trim()
+        prefs.edit().putString("endpoint", endpoint).apply()
+        Screen(dashboard = dashboard, draft = loadDraft(true), connected = true)
+    }
+
+    fun localMode() = launch {
+        val dashboard = withContext(Dispatchers.IO) { localRepo().dashboard() }
+        session = null
+        Screen(dashboard = dashboard, draft = loadDraft(false))
+    }
+
+    fun import(uri: Uri, camera: Boolean = false) = launch { previous ->
+        val draft = withContext(Dispatchers.IO) {
+            val resolver = app.contentResolver
+            val name = if (camera) "Camera bill.jpg" else resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Bill"
+            val mime = if (camera) "image/jpeg" else resolver.getType(uri).orEmpty()
+            resolver.openInputStream(uri)?.use { saveDraft(previous.connected, name, mime, it) }
+                ?: throw ServiceError(400, "missing_file", "")
+        }
+        previous.copy(draft = draft, detail = null, failure = null)
+    }
+
+    fun sample(path: String) = launch { previous ->
+        if (previous.connected) return@launch previous
+        val draft = withContext(Dispatchers.IO) {
+            app.assets.open(path).use { saveDraft(false, path.substringAfterLast('/'), if (path.endsWith(".jpg")) "image/jpeg" else "application/pdf", it) }
+        }
+        previous.copy(draft = draft, detail = null, failure = null)
+    }
+
+    fun show(id: String) = launch { previous ->
+        val detail = withContext(Dispatchers.IO) { repository().detail(id) }
+        val dashboard = if (previous.detail?.getJSONObject("invoice")?.optString("status") == "processing") {
+            withContext(Dispatchers.IO) { runCatching { repository().dashboard() }.getOrNull() }
+        } else null
+        previous.copy(detail = detail, dashboard = dashboard ?: previous.dashboard, failure = null)
+    }
+
+    fun openOriginal(id: String, open: (File, String) -> Unit) = launch("original_error") { previous ->
+        val folder = File(app.cacheDir, "originals").also { it.mkdirs() }
+        val file = File.createTempFile("bill-", ".document", folder)
+        try {
+            val type = withContext(Dispatchers.IO) { repository().original(id, file) }
+            open(file, type)
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+        previous
+    }
+
+    fun closeDetail() {
+        if (!screen.busy) screen = screen.copy(detail = null, failure = null)
+    }
+
+    fun submit() = launch("upload_unknown") { previous ->
+        val draft = previous.draft ?: return@launch previous
+        val repo = repository()
+        val detail = withContext(Dispatchers.IO) {
+            val result = repo.upload(draft)
+            val id = result.getJSONObject("invoice").getString("id")
+            check(prefs.edit().putString("${slot(previous.connected)}-last", id).commit())
+            clearDraft(previous.connected)
+            result
+        }
+        val dashboard = withContext(Dispatchers.IO) { runCatching { repo.dashboard() }.getOrNull() }
+        previous.copy(draft = null, detail = detail, dashboard = dashboard ?: previous.dashboard,
+            failure = if (dashboard == null) Failure("refresh_needed") else null)
+    }
+
+    fun review(action: String, note: String) = launch { previous ->
+        val invoice = previous.detail?.getJSONObject("invoice") ?: return@launch previous
+        val id = invoice.getString("id")
+        val body = JSONObject().put("action", action).put("expectedVersion", invoice.getInt("version")).put("note", note.trim())
+        val signature = "$id:${body}"
+        val prefix = "${slot(previous.connected)}-review"
+        val key = prefs.getString("$prefix-key", null)?.takeIf { prefs.getString("$prefix-signature", "") == signature }
+            ?: UUID.randomUUID().toString().also {
+                check(prefs.edit().putString("$prefix-key", it).putString("$prefix-signature", signature).commit())
+            }
+        val repo = repository()
+        var stale = false
+        val detail = withContext(Dispatchers.IO) {
+            try {
+                repo.review(id, key, body)
+            } catch (error: ServiceError) {
+                if (error.code != "stale_review") throw error
+                stale = true
+                repo.detail(id)
+            }
+        }
+        val dashboard = withContext(Dispatchers.IO) { runCatching { repo.dashboard() }.getOrNull() }
+        previous.copy(detail = detail, dashboard = dashboard ?: previous.dashboard,
+            failure = when {
+                stale -> Failure("stale_review")
+                dashboard == null -> Failure("refresh_needed")
+                else -> null
+            })
+    }
+}

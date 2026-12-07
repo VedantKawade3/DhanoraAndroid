@@ -1,0 +1,1063 @@
+{
+  "fixtureVersion": "1.0.0",
+  "clockUtc": "2026-12-07T05:25:00Z",
+  "merchant": {
+    "id": "merchant-patil-kirana",
+    "name": "Patil Kirana",
+    "timezone": "Asia/Kolkata",
+    "currency": "INR"
+  },
+  "sandboxMandate": {
+    "id": "mandate-patil-demo",
+    "enabled": true,
+    "weeklyLimitPaise": 5000000,
+    "verifiedSupplierIds": [
+      "supplier-01",
+      "supplier-02",
+      "supplier-03",
+      "supplier-04",
+      "supplier-05",
+      "supplier-06"
+    ],
+    "perPaymentOwnerApprovalAbovePaise": null
+  },
+  "trustedSeed": {
+    "suppliers": [
+      {
+        "id": "supplier-01",
+        "name": "Deshmukh Foods",
+        "verifiedDestinationRef": "TEST-DEST-4101",
+        "recordVersion": 1
+      },
+      {
+        "id": "supplier-02",
+        "name": "Sahyadri Dairy",
+        "verifiedDestinationRef": "TEST-DEST-4102",
+        "recordVersion": 1
+      },
+      {
+        "id": "supplier-03",
+        "name": "Market Provisions",
+        "verifiedDestinationRef": "TEST-DEST-4103",
+        "recordVersion": 1
+      },
+      {
+        "id": "supplier-04",
+        "name": "Shinde Packaging",
+        "verifiedDestinationRef": "TEST-DEST-4104",
+        "recordVersion": 1
+      },
+      {
+        "id": "supplier-05",
+        "name": "Sahyog Wholesale",
+        "verifiedDestinationRef": "TEST-DEST-4105",
+        "recordVersion": 1
+      },
+      {
+        "id": "supplier-06",
+        "name": "Pragati Traders",
+        "verifiedDestinationRef": "TEST-DEST-4106",
+        "recordVersion": 1
+      }
+    ],
+    "purchaseOrders": [
+      {
+        "id": "PO-101",
+        "supplierId": "supplier-01",
+        "expectedPaise": 1850000,
+        "currency": "INR",
+        "recordVersion": 1
+      },
+      {
+        "id": "PO-102",
+        "supplierId": "supplier-02",
+        "expectedPaise": 1400000,
+        "currency": "INR",
+        "recordVersion": 1
+      },
+      {
+        "id": "PO-103",
+        "supplierId": "supplier-03",
+        "expectedPaise": 850000,
+        "currency": "INR",
+        "recordVersion": 1
+      },
+      {
+        "id": "PO-104",
+        "supplierId": "supplier-04",
+        "expectedPaise": 600000,
+        "currency": "INR",
+        "recordVersion": 1
+      },
+      {
+        "id": "PO-105",
+        "supplierId": "supplier-05",
+        "expectedPaise": 1100000,
+        "currency": "INR",
+        "recordVersion": 1
+      },
+      {
+        "id": "PO-106",
+        "supplierId": "supplier-06",
+        "expectedPaise": 2000000,
+        "currency": "INR",
+        "recordVersion": 1
+      }
+    ],
+    "historicalPaidInvoiceId": "inv-historical-310"
+  },
+  "initialBudget": {
+    "merchantId": "merchant-patil-kirana",
+    "timezone": "Asia/Kolkata",
+    "currency": "INR",
+    "weekStart": "2026-12-07",
+    "weekEndExclusive": "2026-12-14",
+    "limitPaise": 5000000,
+    "spentPaise": 0,
+    "reservedPaise": 0,
+    "remainingPaise": 5000000
+  },
+  "replayCases": [
+    {
+      "id": "01-grocery",
+      "resultInvoiceId": "inv-demo-01",
+      "files": [
+        {
+          "path": "samples/01-grocery.pdf",
+          "mediaType": "application/pdf",
+          "sha256": "ffc47bff3739cf46df3992f2b98a51aefa3aae18e918b910cc414fa3b0847e10"
+        },
+        {
+          "path": "samples/01-grocery.jpg",
+          "mediaType": "image/jpeg",
+          "sha256": "ebe2cb0d31816ade30b92ca71da5b960a0b9d52221da5f9789a4adcd8189b745"
+        }
+      ],
+      "extractedFields": {
+        "supplierId": "supplier-01",
+        "supplierName": "Deshmukh Foods",
+        "invoiceNumber": "DF-217",
+        "issueDate": "2026-12-07",
+        "amountPaise": 1850000,
+        "currency": "INR",
+        "purchaseOrderId": "PO-101",
+        "documentDestinationRef": "TEST-DEST-4101"
+      },
+      "expectedStatus": "paid",
+      "expectedReasonCode": "verified",
+      "expectedBudgetAfter": {
+        "merchantId": "merchant-patil-kirana",
+        "timezone": "Asia/Kolkata",
+        "currency": "INR",
+        "weekStart": "2026-12-07",
+        "weekEndExclusive": "2026-12-14",
+        "limitPaise": 5000000,
+        "spentPaise": 1850000,
+        "reservedPaise": 0,
+        "remainingPaise": 3150000
+      }
+    },
+    {
+      "id": "02-dairy",
+      "resultInvoiceId": "inv-demo-02",
+      "files": [
+        {
+          "path": "samples/02-dairy.pdf",
+          "mediaType": "application/pdf",
+          "sha256": "722c1caca246f242d7da4339d56dc5e4a9309e5d15837f6f2c72debd97a9c997"
+        }
+      ],
+      "extractedFields": {
+        "supplierId": "supplier-02",
+        "supplierName": "Sahyadri Dairy",
+        "invoiceNumber": "SD-082",
+        "issueDate": "2026-12-07",
+        "amountPaise": 1400000,
+        "currency": "INR",
+        "purchaseOrderId": "PO-102",
+        "documentDestinationRef": "TEST-DEST-4102"
+      },
+      "expectedStatus": "paid",
+      "expectedReasonCode": "verified",
+      "expectedBudgetAfter": {
+        "merchantId": "merchant-patil-kirana",
+        "timezone": "Asia/Kolkata",
+        "currency": "INR",
+        "weekStart": "2026-12-07",
+        "weekEndExclusive": "2026-12-14",
+        "limitPaise": 5000000,
+        "spentPaise": 3250000,
+        "reservedPaise": 0,
+        "remainingPaise": 1750000
+      }
+    },
+    {
+      "id": "03-duplicate",
+      "resultInvoiceId": "inv-demo-03",
+      "files": [
+        {
+          "path": "samples/03-duplicate.pdf",
+          "mediaType": "application/pdf",
+          "sha256": "8004975191e8907b2f178f65f2f18f5c2a7d441e103150727ad6a785d3d72fca"
+        }
+      ],
+      "extractedFields": {
+        "supplierId": "supplier-03",
+        "supplierName": "Market Provisions",
+        "invoiceNumber": "MP-310",
+        "issueDate": "2026-12-04",
+        "amountPaise": 850000,
+        "currency": "INR",
+        "purchaseOrderId": "PO-103",
+        "documentDestinationRef": "TEST-DEST-4103"
+      },
+      "expectedStatus": "blocked",
+      "expectedReasonCode": "duplicate_invoice",
+      "expectedBudgetAfter": {
+        "merchantId": "merchant-patil-kirana",
+        "timezone": "Asia/Kolkata",
+        "currency": "INR",
+        "weekStart": "2026-12-07",
+        "weekEndExclusive": "2026-12-14",
+        "limitPaise": 5000000,
+        "spentPaise": 3250000,
+        "reservedPaise": 0,
+        "remainingPaise": 1750000
+      }
+    },
+    {
+      "id": "04-changed-payee",
+      "resultInvoiceId": "inv-demo-04",
+      "files": [
+        {
+          "path": "samples/04-changed-payee.pdf",
+          "mediaType": "application/pdf",
+          "sha256": "23ed36f55a6628da2507cf66b9e54d4058e811def44520cd7793b903416e7a38"
+        }
+      ],
+      "extractedFields": {
+        "supplierId": "supplier-04",
+        "supplierName": "Shinde Packaging",
+        "invoiceNumber": "SP-104",
+        "issueDate": "2026-12-07",
+        "amountPaise": 600000,
+        "currency": "INR",
+        "purchaseOrderId": "PO-104",
+        "documentDestinationRef": "TEST-DEST-9904"
+      },
+      "expectedStatus": "held",
+      "expectedReasonCode": "payee_changed",
+      "expectedBudgetAfter": {
+        "merchantId": "merchant-patil-kirana",
+        "timezone": "Asia/Kolkata",
+        "currency": "INR",
+        "weekStart": "2026-12-07",
+        "weekEndExclusive": "2026-12-14",
+        "limitPaise": 5000000,
+        "spentPaise": 3250000,
+        "reservedPaise": 0,
+        "remainingPaise": 1750000
+      }
+    },
+    {
+      "id": "05-amount-difference",
+      "resultInvoiceId": "inv-demo-05",
+      "files": [
+        {
+          "path": "samples/05-amount-difference.pdf",
+          "mediaType": "application/pdf",
+          "sha256": "4e568aaed6029a599f7b52a1246c76fcef234fc9256fad4efec9732160379229"
+        }
+      ],
+      "extractedFields": {
+        "supplierId": "supplier-05",
+        "supplierName": "Sahyog Wholesale",
+        "invoiceNumber": "SW-205",
+        "issueDate": "2026-12-07",
+        "amountPaise": 1200000,
+        "currency": "INR",
+        "purchaseOrderId": "PO-105",
+        "documentDestinationRef": "TEST-DEST-4105"
+      },
+      "expectedStatus": "held",
+      "expectedReasonCode": "po_mismatch",
+      "expectedBudgetAfter": {
+        "merchantId": "merchant-patil-kirana",
+        "timezone": "Asia/Kolkata",
+        "currency": "INR",
+        "weekStart": "2026-12-07",
+        "weekEndExclusive": "2026-12-14",
+        "limitPaise": 5000000,
+        "spentPaise": 3250000,
+        "reservedPaise": 0,
+        "remainingPaise": 1750000
+      }
+    },
+    {
+      "id": "06-budget",
+      "resultInvoiceId": "inv-demo-06",
+      "files": [
+        {
+          "path": "samples/06-budget.pdf",
+          "mediaType": "application/pdf",
+          "sha256": "f3d743f84351edebbe705c466db982a6d72976226ebeddfd508f4cf14002fa0a"
+        }
+      ],
+      "extractedFields": {
+        "supplierId": "supplier-06",
+        "supplierName": "Pragati Traders",
+        "invoiceNumber": "PT-006",
+        "issueDate": "2026-12-07",
+        "amountPaise": 2000000,
+        "currency": "INR",
+        "purchaseOrderId": "PO-106",
+        "documentDestinationRef": "TEST-DEST-4106"
+      },
+      "expectedStatus": "blocked",
+      "expectedReasonCode": "budget_exceeded",
+      "expectedBudgetAfter": {
+        "merchantId": "merchant-patil-kirana",
+        "timezone": "Asia/Kolkata",
+        "currency": "INR",
+        "weekStart": "2026-12-07",
+        "weekEndExclusive": "2026-12-14",
+        "limitPaise": 5000000,
+        "spentPaise": 3250000,
+        "reservedPaise": 0,
+        "remainingPaise": 1750000
+      }
+    }
+  ],
+  "completedSnapshot": {
+    "budget": {
+      "merchantId": "merchant-patil-kirana",
+      "timezone": "Asia/Kolkata",
+      "currency": "INR",
+      "weekStart": "2026-12-07",
+      "weekEndExclusive": "2026-12-14",
+      "limitPaise": 5000000,
+      "spentPaise": 3250000,
+      "reservedPaise": 0,
+      "remainingPaise": 1750000
+    },
+    "suppliers": {
+      "items": [
+        {
+          "id": "supplier-01",
+          "name": "Deshmukh Foods",
+          "verified": true,
+          "maskedDestination": "•••• 4101",
+          "recordVersion": 1
+        },
+        {
+          "id": "supplier-02",
+          "name": "Sahyadri Dairy",
+          "verified": true,
+          "maskedDestination": "•••• 4102",
+          "recordVersion": 1
+        },
+        {
+          "id": "supplier-03",
+          "name": "Market Provisions",
+          "verified": true,
+          "maskedDestination": "•••• 4103",
+          "recordVersion": 1
+        },
+        {
+          "id": "supplier-04",
+          "name": "Shinde Packaging",
+          "verified": true,
+          "maskedDestination": "•••• 4104",
+          "recordVersion": 1
+        },
+        {
+          "id": "supplier-05",
+          "name": "Sahyog Wholesale",
+          "verified": true,
+          "maskedDestination": "•••• 4105",
+          "recordVersion": 1
+        },
+        {
+          "id": "supplier-06",
+          "name": "Pragati Traders",
+          "verified": true,
+          "maskedDestination": "•••• 4106",
+          "recordVersion": 1
+        }
+      ]
+    },
+    "invoiceList": {
+      "items": [
+        {
+          "id": "inv-demo-06",
+          "supplierId": "supplier-06",
+          "supplierName": "Pragati Traders",
+          "invoiceNumber": "PT-006",
+          "amountPaise": 2000000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:18:00Z",
+          "status": "blocked",
+          "reasonCode": "budget_exceeded",
+          "summary": "This bill is INR 20,000. The remaining weekly budget is INR 17,500. No payment was made.",
+          "version": 2
+        },
+        {
+          "id": "inv-demo-05",
+          "supplierId": "supplier-05",
+          "supplierName": "Sahyog Wholesale",
+          "invoiceNumber": "SW-205",
+          "amountPaise": 1200000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:15:00Z",
+          "status": "held",
+          "reasonCode": "po_mismatch",
+          "summary": "The bill is INR 12,000 and the order is INR 11,000. Payment is on hold.",
+          "version": 2
+        },
+        {
+          "id": "inv-demo-04",
+          "supplierId": "supplier-04",
+          "supplierName": "Shinde Packaging",
+          "invoiceNumber": "SP-104",
+          "amountPaise": 600000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:12:00Z",
+          "status": "held",
+          "reasonCode": "payee_changed",
+          "summary": "The payment destination on the bill differs from the verified supplier record. Payment is on hold.",
+          "version": 2
+        },
+        {
+          "id": "inv-demo-03",
+          "supplierId": "supplier-03",
+          "supplierName": "Market Provisions",
+          "invoiceNumber": "MP-310",
+          "amountPaise": 850000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:09:00Z",
+          "status": "blocked",
+          "reasonCode": "duplicate_invoice",
+          "summary": "This supplier bill was already paid on 4 December. No additional money was sent.",
+          "version": 2
+        },
+        {
+          "id": "inv-demo-02",
+          "supplierId": "supplier-02",
+          "supplierName": "Sahyadri Dairy",
+          "invoiceNumber": "SD-082",
+          "amountPaise": 1400000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:06:00Z",
+          "status": "paid",
+          "reasonCode": "verified",
+          "summary": "Sandbox payment confirmed. The bill and order matched.",
+          "version": 2
+        },
+        {
+          "id": "inv-demo-01",
+          "supplierId": "supplier-01",
+          "supplierName": "Deshmukh Foods",
+          "invoiceNumber": "DF-217",
+          "amountPaise": 1850000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:03:00Z",
+          "status": "paid",
+          "reasonCode": "verified",
+          "summary": "Sandbox payment confirmed. The bill and order matched.",
+          "version": 2
+        }
+      ],
+      "nextCursor": null
+    },
+    "invoiceDetailsById": {
+      "inv-demo-01": {
+        "invoice": {
+          "id": "inv-demo-01",
+          "supplierId": "supplier-01",
+          "supplierName": "Deshmukh Foods",
+          "invoiceNumber": "DF-217",
+          "amountPaise": 1850000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:03:00Z",
+          "status": "paid",
+          "reasonCode": "verified",
+          "summary": "Sandbox payment confirmed. The bill and order matched.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-101",
+          "expectedPaise": 1850000,
+          "invoicedPaise": 1850000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "pass",
+            "explanation": "The supplier bill number has no earlier claim."
+          },
+          {
+            "code": "destination",
+            "outcome": "pass",
+            "explanation": "The destination matches the verified supplier record."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "pass",
+            "explanation": "The bill total matches its order."
+          },
+          {
+            "code": "permission",
+            "outcome": "pass",
+            "explanation": "The sandbox mandate permits this routine supplier payment."
+          },
+          {
+            "code": "budget",
+            "outcome": "pass",
+            "explanation": "The weekly budget covers this bill."
+          }
+        ],
+        "audit": [
+          {
+            "id": "inv-demo-01-event-1",
+            "at": "2026-12-07T05:03:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "inv-demo-01-event-2",
+            "at": "2026-12-07T05:03:01Z",
+            "actor": "system",
+            "code": "fields_extracted",
+            "message": "Read the supplier, bill number, total, order and destination from the sample."
+          },
+          {
+            "id": "inv-demo-01-event-3",
+            "at": "2026-12-07T05:03:02Z",
+            "actor": "system",
+            "code": "budget_reserved",
+            "message": "Checks passed and a weekly budget reservation was recorded."
+          },
+          {
+            "id": "inv-demo-01-event-4",
+            "at": "2026-12-07T05:03:03Z",
+            "actor": "sandbox_gateway",
+            "code": "payment_confirmed",
+            "message": "Sandbox payment confirmed. The bill and order matched."
+          }
+        ],
+        "duplicateOfId": null,
+        "sandboxPaymentId": "sandbox-pay-01",
+        "hasSourceDocument": true
+      },
+      "inv-demo-02": {
+        "invoice": {
+          "id": "inv-demo-02",
+          "supplierId": "supplier-02",
+          "supplierName": "Sahyadri Dairy",
+          "invoiceNumber": "SD-082",
+          "amountPaise": 1400000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:06:00Z",
+          "status": "paid",
+          "reasonCode": "verified",
+          "summary": "Sandbox payment confirmed. The bill and order matched.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-102",
+          "expectedPaise": 1400000,
+          "invoicedPaise": 1400000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "pass",
+            "explanation": "The supplier bill number has no earlier claim."
+          },
+          {
+            "code": "destination",
+            "outcome": "pass",
+            "explanation": "The destination matches the verified supplier record."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "pass",
+            "explanation": "The bill total matches its order."
+          },
+          {
+            "code": "permission",
+            "outcome": "pass",
+            "explanation": "The sandbox mandate permits this routine supplier payment."
+          },
+          {
+            "code": "budget",
+            "outcome": "pass",
+            "explanation": "The weekly budget covers this bill."
+          }
+        ],
+        "audit": [
+          {
+            "id": "inv-demo-02-event-1",
+            "at": "2026-12-07T05:06:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "inv-demo-02-event-2",
+            "at": "2026-12-07T05:06:01Z",
+            "actor": "system",
+            "code": "fields_extracted",
+            "message": "Read the supplier, bill number, total, order and destination from the sample."
+          },
+          {
+            "id": "inv-demo-02-event-3",
+            "at": "2026-12-07T05:06:02Z",
+            "actor": "system",
+            "code": "budget_reserved",
+            "message": "Checks passed and a weekly budget reservation was recorded."
+          },
+          {
+            "id": "inv-demo-02-event-4",
+            "at": "2026-12-07T05:06:03Z",
+            "actor": "sandbox_gateway",
+            "code": "payment_confirmed",
+            "message": "Sandbox payment confirmed. The bill and order matched."
+          }
+        ],
+        "duplicateOfId": null,
+        "sandboxPaymentId": "sandbox-pay-02",
+        "hasSourceDocument": true
+      },
+      "inv-demo-03": {
+        "invoice": {
+          "id": "inv-demo-03",
+          "supplierId": "supplier-03",
+          "supplierName": "Market Provisions",
+          "invoiceNumber": "MP-310",
+          "amountPaise": 850000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:09:00Z",
+          "status": "blocked",
+          "reasonCode": "duplicate_invoice",
+          "summary": "This supplier bill was already paid on 4 December. No additional money was sent.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-103",
+          "expectedPaise": 850000,
+          "invoicedPaise": 850000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "block",
+            "explanation": "This supplier bill was already paid on 4 December. No additional money was sent."
+          },
+          {
+            "code": "destination",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          },
+          {
+            "code": "permission",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          },
+          {
+            "code": "budget",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          }
+        ],
+        "audit": [
+          {
+            "id": "inv-demo-03-event-1",
+            "at": "2026-12-07T05:09:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "inv-demo-03-event-2",
+            "at": "2026-12-07T05:09:01Z",
+            "actor": "system",
+            "code": "fields_extracted",
+            "message": "Read the supplier, bill number, total, order and destination from the sample."
+          },
+          {
+            "id": "inv-demo-03-event-3",
+            "at": "2026-12-07T05:09:02Z",
+            "actor": "system",
+            "code": "duplicate_invoice",
+            "message": "This supplier bill was already paid on 4 December. No additional money was sent."
+          }
+        ],
+        "duplicateOfId": "inv-historical-310",
+        "sandboxPaymentId": null,
+        "hasSourceDocument": true
+      },
+      "inv-demo-04": {
+        "invoice": {
+          "id": "inv-demo-04",
+          "supplierId": "supplier-04",
+          "supplierName": "Shinde Packaging",
+          "invoiceNumber": "SP-104",
+          "amountPaise": 600000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:12:00Z",
+          "status": "held",
+          "reasonCode": "payee_changed",
+          "summary": "The payment destination on the bill differs from the verified supplier record. Payment is on hold.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-104",
+          "expectedPaise": 600000,
+          "invoicedPaise": 600000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "pass",
+            "explanation": "The supplier bill number has no earlier claim."
+          },
+          {
+            "code": "destination",
+            "outcome": "hold",
+            "explanation": "The payment destination on the bill differs from the verified supplier record. Payment is on hold."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          },
+          {
+            "code": "permission",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          },
+          {
+            "code": "budget",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          }
+        ],
+        "audit": [
+          {
+            "id": "inv-demo-04-event-1",
+            "at": "2026-12-07T05:12:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "inv-demo-04-event-2",
+            "at": "2026-12-07T05:12:01Z",
+            "actor": "system",
+            "code": "fields_extracted",
+            "message": "Read the supplier, bill number, total, order and destination from the sample."
+          },
+          {
+            "id": "inv-demo-04-event-3",
+            "at": "2026-12-07T05:12:02Z",
+            "actor": "system",
+            "code": "payee_changed",
+            "message": "The payment destination on the bill differs from the verified supplier record. Payment is on hold."
+          }
+        ],
+        "duplicateOfId": null,
+        "sandboxPaymentId": null,
+        "hasSourceDocument": true
+      },
+      "inv-demo-05": {
+        "invoice": {
+          "id": "inv-demo-05",
+          "supplierId": "supplier-05",
+          "supplierName": "Sahyog Wholesale",
+          "invoiceNumber": "SW-205",
+          "amountPaise": 1200000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:15:00Z",
+          "status": "held",
+          "reasonCode": "po_mismatch",
+          "summary": "The bill is INR 12,000 and the order is INR 11,000. Payment is on hold.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-105",
+          "expectedPaise": 1100000,
+          "invoicedPaise": 1200000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "pass",
+            "explanation": "The supplier bill number has no earlier claim."
+          },
+          {
+            "code": "destination",
+            "outcome": "pass",
+            "explanation": "The destination matches the verified supplier record."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "hold",
+            "explanation": "The bill is INR 12,000 and the order is INR 11,000. Payment is on hold."
+          },
+          {
+            "code": "permission",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          },
+          {
+            "code": "budget",
+            "outcome": "skipped",
+            "explanation": "Processing stopped after the preceding decision."
+          }
+        ],
+        "audit": [
+          {
+            "id": "inv-demo-05-event-1",
+            "at": "2026-12-07T05:15:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "inv-demo-05-event-2",
+            "at": "2026-12-07T05:15:01Z",
+            "actor": "system",
+            "code": "fields_extracted",
+            "message": "Read the supplier, bill number, total, order and destination from the sample."
+          },
+          {
+            "id": "inv-demo-05-event-3",
+            "at": "2026-12-07T05:15:02Z",
+            "actor": "system",
+            "code": "po_mismatch",
+            "message": "The bill is INR 12,000 and the order is INR 11,000. Payment is on hold."
+          }
+        ],
+        "duplicateOfId": null,
+        "sandboxPaymentId": null,
+        "hasSourceDocument": true
+      },
+      "inv-demo-06": {
+        "invoice": {
+          "id": "inv-demo-06",
+          "supplierId": "supplier-06",
+          "supplierName": "Pragati Traders",
+          "invoiceNumber": "PT-006",
+          "amountPaise": 2000000,
+          "currency": "INR",
+          "receivedAt": "2026-12-07T05:18:00Z",
+          "status": "blocked",
+          "reasonCode": "budget_exceeded",
+          "summary": "This bill is INR 20,000. The remaining weekly budget is INR 17,500. No payment was made.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-106",
+          "expectedPaise": 2000000,
+          "invoicedPaise": 2000000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "pass",
+            "explanation": "The supplier bill number has no earlier claim."
+          },
+          {
+            "code": "destination",
+            "outcome": "pass",
+            "explanation": "The destination matches the verified supplier record."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "pass",
+            "explanation": "The bill total matches its order."
+          },
+          {
+            "code": "permission",
+            "outcome": "pass",
+            "explanation": "The sandbox mandate permits this routine supplier payment."
+          },
+          {
+            "code": "budget",
+            "outcome": "block",
+            "explanation": "This bill is INR 20,000. The remaining weekly budget is INR 17,500. No payment was made."
+          }
+        ],
+        "audit": [
+          {
+            "id": "inv-demo-06-event-1",
+            "at": "2026-12-07T05:18:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "inv-demo-06-event-2",
+            "at": "2026-12-07T05:18:01Z",
+            "actor": "system",
+            "code": "fields_extracted",
+            "message": "Read the supplier, bill number, total, order and destination from the sample."
+          },
+          {
+            "id": "inv-demo-06-event-3",
+            "at": "2026-12-07T05:18:02Z",
+            "actor": "system",
+            "code": "budget_exceeded",
+            "message": "This bill is INR 20,000. The remaining weekly budget is INR 17,500. No payment was made."
+          }
+        ],
+        "duplicateOfId": null,
+        "sandboxPaymentId": null,
+        "hasSourceDocument": true
+      },
+      "inv-historical-310": {
+        "invoice": {
+          "id": "inv-historical-310",
+          "supplierId": "supplier-03",
+          "supplierName": "Market Provisions",
+          "invoiceNumber": "MP-310",
+          "amountPaise": 850000,
+          "currency": "INR",
+          "receivedAt": "2026-12-04T05:00:00Z",
+          "status": "paid",
+          "reasonCode": "verified",
+          "summary": "Sandbox payment confirmed. The bill and order matched.",
+          "version": 2
+        },
+        "purchaseOrder": {
+          "id": "PO-103",
+          "expectedPaise": 850000,
+          "invoicedPaise": 850000
+        },
+        "checks": [
+          {
+            "code": "extraction",
+            "outcome": "pass",
+            "explanation": "Required fields are present."
+          },
+          {
+            "code": "supplier",
+            "outcome": "pass",
+            "explanation": "The supplier is in the verified directory."
+          },
+          {
+            "code": "duplicate",
+            "outcome": "pass",
+            "explanation": "The supplier bill number has no earlier claim."
+          },
+          {
+            "code": "destination",
+            "outcome": "pass",
+            "explanation": "The destination matches the verified supplier record."
+          },
+          {
+            "code": "purchase_order",
+            "outcome": "pass",
+            "explanation": "The bill total matches its order."
+          },
+          {
+            "code": "permission",
+            "outcome": "pass",
+            "explanation": "The sandbox mandate permits this routine supplier payment."
+          },
+          {
+            "code": "budget",
+            "outcome": "pass",
+            "explanation": "The weekly budget covers this bill."
+          }
+        ],
+        "audit": [
+          {
+            "id": "hist-event-1",
+            "at": "2026-12-04T05:00:00Z",
+            "actor": "system",
+            "code": "received",
+            "message": "Bill received."
+          },
+          {
+            "id": "hist-event-2",
+            "at": "2026-12-04T05:00:03Z",
+            "actor": "sandbox_gateway",
+            "code": "payment_confirmed",
+            "message": "Sandbox payment confirmed."
+          }
+        ],
+        "duplicateOfId": null,
+        "sandboxPaymentId": "sandbox-pay-prior-310",
+        "hasSourceDocument": false
+      }
+    }
+  }
+}
