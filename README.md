@@ -1,0 +1,25 @@
+# Dhanora Android
+
+Capture, verify and review supplier bills in English or Marathi. The app ID is `com.vedant.dhanora`. The [Dhanora web repository](https://github.com/VedantKawade3/Dhanora) owns the shared sandbox backend and simulated payments.
+
+## Build
+
+Use JDK 25, the checked-in Gradle 9.6.0 wrapper, Android Gradle Plugin 9.5.3, Kotlin Compose plugin 2.2.10, Android SDK 37.0 and Build Tools 36.0.0. The minimum Android version is API 24. Install the SDK components with Android Studio's SDK Manager and point Android Studio or `ANDROID_HOME` to that SDK.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r app/build/outputs/apk/debug/app-debug.apk` or run the debug app from Android Studio.
+
+## Local demo
+
+Open **Add bill** and select the samples in numeric order. For each selected file, tap **Submit bill**. You can also use the Android file picker with the documents under [samples](fixtures/dhanora/shared/samples/). The demo stores its own results locally and works offline. The grocery image and PDF represent the same bill. A different document can be kept as a draft until you choose to submit it in connected mode.
+
+The baseline is two paid, two held and two blocked bills, with ₹32,500 paid and ₹17,500 remaining. After recording the baseline, open the Shinde Packaging hold, reject it, and check the audit entry. Switch to Marathi and reopen the same bill to compare its status, ID and amount.
+
+## Connected sandbox
+
+In **Connection**, enter the web server's HTTPS origin or full `/api/v1` URL, plus a privately provisioned sandbox bearer token. The server must be reachable from the device and allow bearer authentication at that URL. The token is held in memory for the current app session, so reopen a session after a process restart. Local demo and connected drafts are stored separately, and a failed upload keeps its original request key. Use **Refresh** after returning to a connected session to see changes made in the web workspace.
+
+Start the backend with the before-uploads seed, use the same shop on both devices and compare the server-generated bill IDs, audit events and budget. Use a provider test or the built-in simulator. This app does not send real money.
