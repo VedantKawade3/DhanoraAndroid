@@ -79,4 +79,13 @@
     <string name="original_error">Could not open the original bill. Check the connection and document viewer.</string>
     <string name="over_order">Bill exceeds order by %1$s</string>
     <string name="under_order">Bill is %1$s below order</string>
+    <string name="no_matches">No bills match this view.</string>
+    <string name="review_queue">Review queue</string>
+    <string name="weekly_budget">Weekly budget</string>
+    <string name="more">Load more bills</string>
+    <string name="percent_used">%1$d%% of weekly limit paid</string>
+    <string name="cancel">Cancel</string>
+    <string name="sign_out">Sign out of sandbox</string>
+    <string name="save_original">Save original bill</string>
+    <string name="full_preview">Open full document</string>
 </resources>
