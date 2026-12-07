@@ -20,7 +20,7 @@ internal fun JSONObject.optionalLong(key: String): Long? = if (isNull(key)) null
 
 internal data class Draft(val name: String, val mime: String, val key: String, val file: File)
 internal data class Session(val endpoint: String, val token: String)
-internal data class Dashboard(val budget: JSONObject, val bills: List<JSONObject>, val suppliers: List<JSONObject>)
+internal data class Dashboard(val budget: JSONObject, val bills: List<JSONObject>, val suppliers: List<JSONObject>, val nextCursor: String? = null)
 
 internal class ServiceError(val status: Int, val code: String, message: String) : Exception(message)
 
@@ -72,15 +72,15 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
     override fun dashboard(): Dashboard {
         val budget = request("/budget")
         val suppliers = request("/suppliers").getJSONArray("items").objects()
-        val bills = mutableListOf<JSONObject>()
-        var cursor: String? = null
-        do {
-            val query = cursor?.let { "?cursor=" + android.net.Uri.encode(it) }.orEmpty()
-            val page = request("/invoices$query")
-            bills += page.getJSONArray("items").objects()
-            cursor = page.optionalString("nextCursor")
-        } while (cursor != null && bills.size < 500)
-        return Dashboard(budget, bills, suppliers)
+        val page = request("/invoices")
+        return Dashboard(budget, page.getJSONArray("items").objects(), suppliers, page.optionalString("nextCursor"))
+    }
+
+    fun nextPage(dashboard: Dashboard): Dashboard {
+        val cursor = dashboard.nextCursor ?: return dashboard
+        val page = request("/invoices?cursor=" + android.net.Uri.encode(cursor))
+        val rows = dashboard.bills + page.getJSONArray("items").objects()
+        return dashboard.copy(bills = rows.distinctBy { it.getString("id") }, nextCursor = page.optionalString("nextCursor"))
     }
     override fun detail(id: String) = request("/invoices/${android.net.Uri.encode(id)}")
 
