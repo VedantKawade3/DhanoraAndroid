@@ -133,7 +133,7 @@ private fun failureText(failure: Failure, words: Wording): String = when (failur
     "original_error" -> words(R.string.original_error)
     "upload_unknown" -> words(R.string.retry_upload)
     "network" -> words(R.string.network)
-    "unauthenticated", "missing_session", "forbidden" -> words(R.string.session_error)
+    "session_expired", "invalid_login", "unauthenticated", "missing_session", "forbidden" -> words(R.string.session_error)
     "invalid_endpoint" -> words(R.string.endpoint_error)
     "unsupported_media_type", "missing_file" -> words(R.string.file_error)
     "file_too_large" -> words(R.string.file_too_large)
@@ -150,15 +150,29 @@ private fun Workspace(model: BillsModel) {
     val screen = model.screen
     val context = LocalContext.current
     val words = remember(context, model.marathi) { Wording(context, model.marathi) }
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf("home") }
+    val settings = page == "settings"
+    val review = page == "review"
+    val budget = page == "budget"
+    val billsTab = page == "bills"
+    val showSuppliers = page == "suppliers"
     var capture by rememberSaveable { mutableStateOf(false) }
-    var billsTab by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
     var samples by rememberSaveable { mutableStateOf(false) }
-    var showSuppliers by rememberSaveable { mutableStateOf(false) }
+    fun navigate(destination: String) {
+        page = destination
+        query = ""
+        filter = ""
+    }
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraError by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(screen.failure, screen.connected) {
+        if (screen.failure?.code == "session_expired") {
+            capture = false
+            navigate("settings")
+        }
+    }
     val document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.import(uri)
     }
@@ -170,31 +184,27 @@ private fun Workspace(model: BillsModel) {
     LaunchedEffect(screen.detail?.getJSONObject("invoice")?.optString("id")) {
         if (screen.detail != null) capture = false
     }
-    BackHandler(settings || capture || screen.detail != null || showSuppliers || billsTab) {
+    BackHandler(capture || screen.detail != null || page != "home") {
         when {
-            settings -> settings = false
             capture -> capture = false
             screen.detail != null -> model.closeDetail()
-            showSuppliers -> showSuppliers = false
-            else -> billsTab = false
+            else -> navigate("home")
         }
     }
     val atRoot = !capture && screen.detail == null
     Scaffold(bottomBar = {
-        if (atRoot) Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp)) {
-            if (!showSuppliers && !settings) Button(onClick = { capture = true }, enabled = !screen.busy, modifier = Modifier.fillMaxWidth()) {
+        if (!capture) Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp)) {
+            if (!settings) Button(onClick = { model.closeDetail(); capture = true }, enabled = !screen.busy, modifier = Modifier.fillMaxWidth()) {
                 Text(words(if (screen.draft == null) R.string.add_bill else R.string.open_draft))
             }
-            androidx.compose.material3.NavigationBar(containerColor = MaterialTheme.colorScheme.surface,
+            if (atRoot) androidx.compose.material3.NavigationBar(containerColor = MaterialTheme.colorScheme.surface,
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0)) {
-                val current = when { settings -> 3; showSuppliers -> 2; billsTab -> 1; else -> 0 }
+                val current = when { settings -> 3; showSuppliers -> 2; billsTab || review -> 1; else -> 0 }
                 val tabs = listOf(R.string.home to R.drawable.nav_home, R.string.short_bills to R.drawable.nav_bills,
                     R.string.suppliers to R.drawable.nav_suppliers, R.string.settings to R.drawable.nav_settings)
                 tabs.forEachIndexed { index, (label, icon) ->
                     NavigationBarItem(selected = current == index, onClick = {
-                        billsTab = index == 1
-                        showSuppliers = index == 2
-                        settings = index == 3
+                        navigate(listOf("home", "bills", "suppliers", "settings")[index])
                     }, label = { Text(words(label)) }, icon = {
                         androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null)
                     })
@@ -202,13 +212,19 @@ private fun Workspace(model: BillsModel) {
             }
         }
     }) { padding ->
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(page, capture, screen.detail?.getJSONObject("invoice")?.optString("id")) { listState.scrollToItem(0) }
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Dhanora", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Column {
+                        Text("Dhanora", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("Patil Kirana", style = MaterialTheme.typography.bodySmall)
+                    }
                     TextButton(onClick = { model.language(!model.marathi) }) { Text(if (model.marathi) "English" else "मराठी") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -220,7 +236,7 @@ private fun Workspace(model: BillsModel) {
                 if (cameraError) Text(words(R.string.camera_unavailable), color = MaterialTheme.colorScheme.error)
                 if (settings) {
                     Text(words(R.string.settings), style = MaterialTheme.typography.headlineSmall)
-                    ConnectionForm(model, words) { settings = false }
+                    ConnectionForm(model, words) { navigate("home") }
                 }
             }
             if (settings) {
@@ -228,6 +244,7 @@ private fun Workspace(model: BillsModel) {
             } else if (capture) {
                 item {
                     Text(words(R.string.add_bill), style = MaterialTheme.typography.headlineSmall)
+                    TextButton(enabled = !screen.busy, onClick = { capture = false }) { Text(words(R.string.cancel)) }
                     Text(words(R.string.types))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         OutlinedButton(enabled = !screen.busy, onClick = {
@@ -243,6 +260,13 @@ private fun Workspace(model: BillsModel) {
                     }
                     screen.draft?.let { draft ->
                         DraftPreview(draft, words)
+                        TextButton(enabled = !screen.busy, onClick = {
+                            model.openDraft { file, type ->
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.documents", file)
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                    .setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            }
+                        }) { Text(words(R.string.full_preview)) }
                         Text("Patil Kirana · " + words(if (screen.connected) R.string.connected else R.string.local))
                         Text(words(R.string.eligible))
                         Text(draft.name, fontWeight = FontWeight.SemiBold)
@@ -263,7 +287,7 @@ private fun Workspace(model: BillsModel) {
             } else if (showSuppliers) {
                 item {
                     Text(words(R.string.suppliers), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = { showSuppliers = false }) { Text(words(R.string.back)) }
+                    TextButton(onClick = { navigate("home") }) { Text(words(R.string.back)) }
                 }
                 items(screen.dashboard?.suppliers.orEmpty(), key = { it.getString("id") }) { supplier ->
                     Text(supplier.getString("name"), fontWeight = FontWeight.SemiBold)
@@ -272,51 +296,74 @@ private fun Workspace(model: BillsModel) {
                 }
             } else {
                 item {
-                    if (!billsTab) screen.dashboard?.budget?.let { BudgetCard(it, words) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(words(if (billsTab) R.string.bills else R.string.home), style = MaterialTheme.typography.headlineSmall)
+                    Text(words(when (page) {
+                        "bills" -> R.string.bills
+                        "review" -> R.string.review_queue
+                        "budget" -> R.string.weekly_budget
+                        else -> R.string.home
+                    }), style = MaterialTheme.typography.headlineSmall)
+                    if (page == "home" || budget) screen.dashboard?.budget?.let { BudgetCard(it, words) }
+                    FlowRow {
+                        if (page == "home") TextButton(onClick = { navigate("budget") }) { Text(words(R.string.weekly_budget)) }
+                        if (page == "home" || billsTab) TextButton(onClick = { navigate("review") }) {
+                            Text(words(R.string.review_queue) + " · " + screen.dashboard?.bills.orEmpty().count { it.optString("status") == "held" })
+                        }
                         TextButton(enabled = !screen.busy, onClick = model::refresh) { Text(words(R.string.refresh)) }
-                    }
-                    if (billsTab) {
-                        OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(words(R.string.search_bill)) }, modifier = Modifier.fillMaxWidth())
-                        FlowRow { listOf("", "held", "paid", "blocked", "processing", "rejected").forEach { value ->
-                            TextButton(onClick = { filter = value }) { Text((if (value == filter) "✓ " else "") + words(if (value.isEmpty()) R.string.all else statusResource(value))) }
-                        } }
                     }
                 }
                 val bills = screen.dashboard?.bills.orEmpty()
-                val groups = if (billsTab) listOf(0 to bills.filter {
-                    (filter.isEmpty() || it.optString("status") == filter) &&
-                        (it.optString("supplierName") + " " + it.optString("invoiceNumber")).contains(query, ignoreCase = true)
-                }) else listOf(R.string.held to bills.filter { it.optString("status") == "held" },
-                    R.string.recent to bills.filter { it.optString("status") != "held" })
-                groups.forEach { (title, rows) ->
-                    if (title != 0) item { Text(words(title) + " · " + rows.size, style = MaterialTheme.typography.titleMedium) }
-                    if (rows.isEmpty() && !screen.busy && (billsTab || bills.isEmpty() && title == R.string.recent)) item { Text(words(R.string.empty)) }
-                    items(rows, key = { it.getString("id") }) { row ->
-                        Card(
-                            onClick = { model.show(row.getString("id")) },
-                            enabled = !screen.busy,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = if (row.optString("status") == "held") Color(0xFFFFF6DF) else Color.White),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCE1D8))
-                        ) {
-                            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(row.optionalString("supplierName") ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
-                                if (row.optString("status") == "held") {
-                                    val expected = row.optionalLong("expectedPaise")
-                                    val total = row.optionalLong("amountPaise")
-                                    if (row.optString("reasonCode") == "po_mismatch" && expected != null && total != null && expected != total) {
-                                        Text(words(if (total > expected) R.string.over_order else R.string.under_order, paise(kotlin.math.abs(total - expected))))
-                                    } else reasonResource(row.optString("reasonCode"))?.let { Text(words(it)) }
-                                }
-                                Text(listOfNotNull(row.optionalString("invoiceNumber"), row.optionalLong("amountPaise")?.let(::paise), words(statusResource(row.optString("status")))).joinToString(" · "))
-                            }
-                        }
+                if (page == "home") {
+                    val held = bills.filter { it.optString("status") == "held" }
+                    if (held.isNotEmpty()) {
+                        item { Text(words(R.string.held), style = MaterialTheme.typography.titleMedium) }
+                        items(held, key = { it.getString("id") }) { row -> BillRow(row, words, model) }
+                    }
+                    item { Text(words(R.string.recent), style = MaterialTheme.typography.titleMedium) }
+                }
+                if (!budget) {
+                    item {
+                        OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(words(R.string.search_bill)) }, modifier = Modifier.fillMaxWidth())
+                        if (!review) FlowRow { listOf("", "held", "paid", "blocked", "processing", "rejected").forEach { value ->
+                            TextButton(onClick = { filter = value }) { Text((if (value == filter) "✓ " else "") + words(if (value.isEmpty()) R.string.all else statusResource(value))) }
+                        } }
+                    }
+                    val rows = bills.filter {
+                        val status = it.optString("status")
+                        (!review || status == "held") && (page != "home" || status != "held") &&
+                            (filter.isEmpty() || status == filter) &&
+                            (it.optString("supplierName") + " " + it.optString("invoiceNumber")).contains(query.trim(), ignoreCase = true)
+                    }
+                    if (rows.isEmpty() && !screen.busy) item { Text(words(R.string.no_matches)) }
+                    items(rows, key = { it.getString("id") }) { row -> BillRow(row, words, model) }
+                    if (screen.dashboard?.nextCursor != null) item {
+                        OutlinedButton(enabled = !screen.busy, onClick = model::loadMore) { Text(words(R.string.more)) }
                     }
                 }
             }
             item { Text(words(R.string.sandbox_only), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 18.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun BillRow(row: JSONObject, words: Wording, model: BillsModel) {
+    Card(
+        onClick = { model.show(row.getString("id")) },
+        enabled = !model.screen.busy,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = if (row.optString("status") == "held") Color(0xFFFFF6DF) else Color.White),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCE1D8))
+    ) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(row.optionalString("supplierName") ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
+            if (row.optString("status") == "held") {
+                val expected = row.optionalLong("expectedPaise")
+                val total = row.optionalLong("amountPaise")
+                if (row.optString("reasonCode") == "po_mismatch" && expected != null && total != null && expected != total) {
+                    Text(words(if (total > expected) R.string.over_order else R.string.under_order, paise(kotlin.math.abs(total - expected))))
+                } else reasonResource(row.optString("reasonCode"))?.let { Text(words(it)) }
+            }
+            Text(listOfNotNull(row.optionalString("invoiceNumber"), row.optionalLong("amountPaise")?.let(::paise), words(statusResource(row.optString("status")))).joinToString(" · "))
         }
     }
 }
@@ -333,9 +380,20 @@ private fun ConnectionForm(model: BillsModel, words: Wording, close: () -> Unit)
         OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text(words(R.string.bearer)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Button(enabled = !model.screen.busy, onClick = { model.connect(url, token) }) { Text(words(R.string.connect)) }
-            if (connected) OutlinedButton(enabled = !model.screen.busy, onClick = { model.localMode(); close() }) { Text(words(R.string.local)) }
+            if (connected) OutlinedButton(enabled = !model.screen.busy, onClick = { model.localMode(); close() }) { Text(words(R.string.sign_out)) }
         }
     }
+}
+
+internal fun budgetPeriod(start: String, endExclusive: String): String {
+    val format = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+        isLenient = false
+    }
+    return runCatching {
+        val end = requireNotNull(format.parse(endExclusive))
+        "$start – " + format.format(java.util.Date(end.time - 86_400_000L))
+    }.getOrDefault(start)
 }
 
 @Composable
@@ -345,8 +403,13 @@ private fun BudgetCard(budget: JSONObject, words: Wording) {
             Text(words(R.string.remaining))
             Text(paise(budget.getLong("remainingPaise")), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text(words(R.string.budget_paid, paise(budget.getLong("spentPaise")), paise(budget.getLong("limitPaise"))))
-            Text("${budget.optString("weekStart")}  ·  ${budget.optString("timezone")}", style = MaterialTheme.typography.bodySmall)
-            if (budget.getLong("reservedPaise") > 0) Text(words(R.string.reserved, paise(budget.getLong("reservedPaise"))))
+            val limit = budget.getLong("limitPaise")
+            val usage = (budget.getLong("spentPaise").toDouble() / maxOf(1L, limit)).coerceIn(0.0, 1.0)
+            LinearProgressIndicator(progress = { usage.toFloat() }, modifier = Modifier.fillMaxWidth())
+            Text(words(R.string.percent_used, Math.round(usage * 100)))
+            val period = remember(budget) { budgetPeriod(budget.optString("weekStart"), budget.optString("weekEndExclusive")) }
+            Text("$period  ·  ${budget.optString("timezone")}", style = MaterialTheme.typography.bodySmall)
+            Text(words(R.string.reserved, paise(budget.getLong("reservedPaise"))))
         }
     }
 }
@@ -358,6 +421,16 @@ private fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordin
     val bill = detail.getJSONObject("invoice")
     val id = bill.getString("id")
     val status = bill.getString("status")
+    var downloadPath by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    val saveDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        downloadPath?.let { path ->
+            val file = File(path)
+            val uri = result.data?.data
+            if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) model.saveCopy(file, uri)
+            else file.delete()
+        }
+        downloadPath = null
+    }
     var action by rememberSaveable(id, bill.optInt("version")) { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable(id) { mutableStateOf(false) }
     var note by rememberSaveable(id) { mutableStateOf("") }
@@ -365,10 +438,12 @@ private fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordin
         TextButton(enabled = !model.screen.busy, onClick = model::closeDetail) { Text(words(R.string.back)) }
         Text(bill.optionalString("supplierName") ?: words(R.string.unknown), style = MaterialTheme.typography.headlineSmall)
         bill.optionalLong("amountPaise")?.let { Text(paise(it), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
+        if (status == "processing") OutlinedButton(enabled = !model.screen.busy, onClick = { model.show(id) }) { Text(words(R.string.refresh)) }
         if (status == "held") Text(words(R.string.no_payment))
         detail.optionalString("submittedDestination")?.let { Text(words(R.string.submitted_dest, it)) }
         Text(listOfNotNull(bill.optionalString("invoiceNumber"), words(statusResource(status))).joinToString(" · "), fontWeight = FontWeight.SemiBold)
-        Text(reasonResource(bill.optString("reasonCode"))?.let { words(it) } ?: bill.optString("summary"))
+        val reason = reasonResource(bill.optString("reasonCode"))?.let { words(it) }
+        Text(if (model.marathi) reason ?: bill.optString("summary") else bill.optString("summary").ifBlank { reason.orEmpty() })
         detail.optJSONObject("purchaseOrder")?.let { Text(words(R.string.purchase_order, it.getString("id"), paise(it.getLong("expectedPaise")))) }
         dashboard?.suppliers?.find { it.getString("id") == bill.optionalString("supplierId") }?.let {
             Text(words(R.string.verified_payee, it.getString("maskedDestination")))
@@ -381,6 +456,16 @@ private fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordin
                     .setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }
         }) { Text(words(R.string.original)) }
+        if (detail.optBoolean("hasSourceDocument")) TextButton(enabled = !model.screen.busy, onClick = {
+            model.openOriginal(id) { file, type ->
+                downloadPath = file.path
+                val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"
+                val filename = (bill.optionalString("invoiceNumber") ?: id).replace(Regex("""[^\p{L}\p{N}._-]"""), "_")
+                saveDocument.launch(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType(type)
+                    .putExtra(android.content.Intent.EXTRA_TITLE, "$filename.$extension"))
+            }
+        }) { Text(words(R.string.save_original)) }
         detail.optionalString("duplicateOfId")?.let { duplicate ->
             TextButton(enabled = !model.screen.busy, onClick = { model.show(duplicate) }) { Text(words(R.string.earlier)) }
         }
@@ -407,7 +492,7 @@ private fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordin
         detail.getJSONArray("checks").objects().forEach { check ->
             val localized = evidenceMr[check.optString("code")]
             val outcome = evidenceMr[check.optString("outcome")]
-            Text(if (model.marathi && localized != null && outcome != null) "$localized · $outcome" else check.getString("explanation"), style = MaterialTheme.typography.bodyMedium)
+            Text(if (model.marathi && localized != null && outcome != null) "$localized · $outcome" else check.optString("outcome") + " · " + check.getString("explanation"), style = MaterialTheme.typography.bodyMedium)
         }
         Text(words(R.string.audit), style = MaterialTheme.typography.titleMedium)
         detail.getJSONArray("audit").objects().forEach {
