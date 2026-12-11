@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="dhanora_launch_paper">#FAF8F1</color>
-    <dimen name="dhanora_launch_artboard">288dp</dimen>
-    <integer name="dhanora_launch_duration">420</integer>
-    <item type="drawable" name="dhanora_launch_icon">@drawable/dhanora_launch_mark</item>
 
     <style name="Theme.Dhanora.Launch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/dhanora_launch_paper</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/dhanora_launch_icon</item>
-        <item name="windowSplashScreenAnimationDuration">@integer/dhanora_launch_duration</item>
-        <!-- Use your activity's existing theme here when integrating. -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/dhanora_splash_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.Dhanora</item>
     </style>
 </resources>
