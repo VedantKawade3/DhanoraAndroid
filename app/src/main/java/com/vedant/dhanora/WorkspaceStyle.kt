@@ -3,6 +3,15 @@
 package com.vedant.dhanora
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,7 +126,7 @@ internal fun WorkspaceDock(selected: String, words: Wording, busy: Boolean, navi
                         ) { Icon(painterResource(R.drawable.nav_plus), words(R.string.add_bill), Modifier.size(22.dp)) }
                     }
                     val active = tab.destination == selected
-                    val color = if (active) Jade else SecondaryInk
+                    val color by animateColorAsState(if (active) Jade else SecondaryInk, tween(180), label = "Navigation selection")
                     Column(
                         Modifier.weight(1f).selectable(active, role = Role.Tab, onClick = { navigate(tab.destination) })
                             .heightIn(min = 48.dp).padding(vertical = 4.dp),
@@ -167,7 +176,10 @@ internal fun invoiceTrail(invoice: JSONObject): List<String> {
 @Composable
 internal fun CheckTrail(outcomes: List<String>, modifier: Modifier = Modifier, height: Int = 4) {
     Row(if (modifier == Modifier) Modifier.widthIn(max = 124.dp) else modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        outcomes.forEach { Box(Modifier.weight(1f).height(height.dp).clip(CircleShape).background(outcomeColor(it))) }
+        outcomes.forEachIndexed { index, outcome ->
+            val color by animateColorAsState(outcomeColor(outcome), tween(180, delayMillis = index * 22), label = "Check result")
+            Box(Modifier.weight(1f).height(height.dp).clip(CircleShape).background(color))
+        }
     }
 }
 
@@ -210,6 +222,9 @@ internal fun BudgetCard(budget: JSONObject, words: Wording) {
     val reserved = budget.getLong("reservedPaise")
     val left = budget.getLong("remainingPaise")
     val fraction = (paid.toDouble() / maxOf(limit, 1)).coerceIn(0.0, 1.0).toFloat()
+    var filledTo by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(fraction) { filledTo = fraction }
+    val animatedFraction by animateFloatAsState(filledTo, tween(560, easing = FastOutSlowInEasing), label = "Weekly budget used")
     val radius = RoundedCornerShape(28.dp)
     val start = with(LocalDensity.current) { 350.dp.toPx() }
     val pale = Color(0xFFB2C8BF)
@@ -225,7 +240,7 @@ internal fun BudgetCard(budget: JSONObject, words: Wording) {
         Spacer(Modifier.height(7.dp))
         Text(words(R.string.of_weekly_limit, paise(limit)), color = pale, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(20.dp))
-        RatioBar(fraction, track = Color.White.copy(alpha = .12f), fill = Leaf, height = 12)
+        RatioBar(animatedFraction, track = Color.White.copy(alpha = .12f), fill = Leaf, height = 12)
         Spacer(Modifier.height(15.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Triple(R.string.paid, paid, Leaf), Triple(R.string.reserved_label, reserved, pale.copy(alpha = .5f)),
