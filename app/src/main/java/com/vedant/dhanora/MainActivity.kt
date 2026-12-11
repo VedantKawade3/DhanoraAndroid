@@ -9,6 +9,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -52,7 +61,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,7 +112,22 @@ class MainActivity : ComponentActivity() {
                 primary = Jade, onPrimary = Color.White, background = Mist, onBackground = Ink,
                 surface = Mist, onSurface = Ink, error = Red, onSurfaceVariant = SecondaryInk
             ), typography = workspaceTypography()) {
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) { Workspace(model) }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) {
+                    var logoSettled by remember { mutableStateOf(false) }
+                    var showBrand by remember { mutableStateOf(savedInstanceState == null) }
+                    val hasLoaded = model.screen.dashboard != null || model.screen.failure != null
+                    LaunchedEffect(logoSettled, hasLoaded) {
+                        if (logoSettled && hasLoaded) showBrand = false
+                    }
+                    AnimatedContent(
+                        targetState = showBrand,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
+                        label = "Launch workspace"
+                    ) { showingLogo ->
+                        if (showingLogo) BrandLaunch { logoSettled = true }
+                        else Workspace(model)
+                    }
+                }
             }
         }
     }
@@ -201,118 +224,128 @@ private fun Workspace(model: BillsModel) {
     }
 
     BackHandler(page != "home" && !capture && screen.detail == null) { navigate("home") }
-    val listState = key(page) { rememberLazyListState() }
     val bills = screen.dashboard?.bills.orEmpty()
     val held = bills.filter { it.optString("status") == "held" }
     val mode = words(if (screen.connected) R.string.shop_sandbox else R.string.local)
-    val title = words(when (page) {
-        "bills" -> R.string.bills
-        "review" -> R.string.review_queue
-        "budget" -> R.string.weekly_budget
-        "suppliers" -> R.string.suppliers
-        "settings" -> R.string.settings
-        else -> R.string.workspace_title
-    })
     val failure = screen.failure?.let { failureText(it, words) }
 
     Box(Modifier.fillMaxSize().background(Mist).background(Brush.radialGradient(
         listOf(Jade.copy(alpha = .07f), Color.Transparent), center = Offset.Zero, radius = 720f
     ))) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 134.dp)
-        ) {
-            item {
-                Column(Modifier.padding(bottom = 22.dp)) {
-                    ShopHeader(mode, model.marathi, model::language)
-                    Spacer(Modifier.height(16.dp))
-                    Text(title, style = MaterialTheme.typography.headlineLarge)
-                    if (page == "home" || page == "budget") {
-                        screen.dashboard?.budget?.let { value ->
-                            val period = budgetPeriod(value.optString("weekStart"), value.optString("weekEndExclusive"), model.marathi)
-                            Text(period, color = SecondaryInk, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 35 }) togetherWith fadeOut(tween(110))
+            },
+            label = "Workspace destination"
+        ) { destination ->
+            val title = words(when (destination) {
+                "bills" -> R.string.bills
+                "review" -> R.string.review_queue
+                "budget" -> R.string.weekly_budget
+                "suppliers" -> R.string.suppliers
+                "settings" -> R.string.settings
+                else -> R.string.workspace_title
+            })
+            LazyColumn(
+                state = rememberLazyListState(),
+                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 134.dp)
+            ) {
+                item {
+                    Column(Modifier.padding(bottom = 22.dp)) {
+                        ShopHeader(mode, model.marathi, model::language)
+                        Spacer(Modifier.height(16.dp))
+                        Text(title, style = MaterialTheme.typography.headlineLarge)
+                        if (destination == "home" || destination == "budget") {
+                            screen.dashboard?.budget?.let { value ->
+                                val period = budgetPeriod(value.optString("weekStart"), value.optString("weekEndExclusive"), model.marathi)
+                                Text(period, color = SecondaryInk, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                            }
                         }
-                    }
-                    if (page == "review") Text(words(R.string.review_blurb), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
-                    if (page != "settings") Text(words(R.string.sandbox_only), color = Muted, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(top = 8.dp))
-                    if (screen.busy && !capture && screen.detail == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                    if (!capture && screen.detail == null && failure != null) FailureBanner(failure)
-                }
-            }
-            when (page) {
-                "settings" -> item {
-                    WorkspaceSurface {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            ShopHeader(mode, model.marathi, model::language)
-                            Text(words(R.string.sandbox_only), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
-                            ConnectionForm(model, words)
+                        if (destination == "review") Text(words(R.string.review_blurb), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                        if (destination != "settings") Text(words(R.string.sandbox_only), color = Muted, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(top = 8.dp))
+                        AnimatedVisibility(screen.busy && !capture && screen.detail == null) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                         }
+                        if (!capture && screen.detail == null && failure != null) FailureBanner(failure)
                     }
                 }
-                "suppliers" -> item {
-                    WorkspaceSurface {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
-                            Text(words(R.string.suppliers), style = MaterialTheme.typography.headlineSmall)
-                            screen.dashboard?.suppliers.orEmpty().sortedBy { it.optString("name") }.forEach { supplier ->
-                                HorizontalDivider(Modifier.padding(top = 8.dp), color = Hairline)
-                                val name = supplier.getString("name")
-                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Avatar(name)
-                                    Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                    if (supplier.optBoolean("verified")) WebIcon(R.drawable.nav_shield, Jade, 16)
-                                    Text(supplier.optString("maskedDestination"), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
-                                }
+                when (destination) {
+                    "settings" -> item {
+                        WorkspaceSurface {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                ShopHeader(mode, model.marathi, model::language)
+                                Text(words(R.string.sandbox_only), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                                ConnectionForm(model, words)
                             }
                         }
                     }
-                }
-                else -> {
-                    if (page == "home" || page == "budget") item {
-                        screen.dashboard?.budget?.let { value ->
-                            Box(Modifier.padding(bottom = 18.dp)) { BudgetCard(value, words) }
-                        }
-                    }
-                    if (page == "budget") item {
-                        screen.dashboard?.budget?.let { value ->
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                listOf(R.string.spent_week to "spentPaise", R.string.reserved_label to "reservedPaise",
-                                    R.string.weekly_budget to "limitPaise").forEach { (label, id) ->
-                                    WorkspaceSurface(Modifier.fillMaxWidth(), radius = 22) {
-                                        Column(Modifier.padding(20.dp)) {
-                                            Text(words(label), color = SecondaryInk)
-                                            Money(value.getLong(id), 40)
-                                        }
+                    "suppliers" -> item {
+                        WorkspaceSurface {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
+                                Text(words(R.string.suppliers), style = MaterialTheme.typography.headlineSmall)
+                                screen.dashboard?.suppliers.orEmpty().sortedBy { it.optString("name") }.forEach { supplier ->
+                                    HorizontalDivider(Modifier.padding(top = 8.dp), color = Hairline)
+                                    val name = supplier.getString("name")
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Avatar(name)
+                                        Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                        if (supplier.optBoolean("verified")) WebIcon(R.drawable.nav_shield, Jade, 16)
+                                        Text(supplier.optString("maskedDestination"), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
                         }
                     }
-                    if (page == "home") item {
-                        Box(Modifier.padding(bottom = 18.dp)) {
-                            NeedsDecision(held, words, screen.busy, { navigate("review") }, model::show)
+                    else -> {
+                        if (destination == "home" || destination == "budget") item {
+                            screen.dashboard?.budget?.let { value ->
+                                Box(Modifier.padding(bottom = 18.dp)) { BudgetCard(value, words) }
+                            }
                         }
-                    }
-                    if (page != "budget") {
-                        val source = when (page) {
-                            "review" -> held
-                            else -> bills
+                        if (destination == "budget") item {
+                            screen.dashboard?.budget?.let { value ->
+                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    listOf(R.string.spent_week to "spentPaise", R.string.reserved_label to "reservedPaise",
+                                        R.string.weekly_budget to "limitPaise").forEach { (label, id) ->
+                                        WorkspaceSurface(Modifier.fillMaxWidth(), radius = 22) {
+                                            Column(Modifier.padding(20.dp)) {
+                                                Text(words(label), color = SecondaryInk)
+                                                Money(value.getLong(id), 40)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        val visible = source.filter { bill ->
-                            val status = bill.optString("status")
-                            (filter.isEmpty() || status == filter || filter == "blocked" && status == "rejected") &&
-                                listOf(bill.optString("supplierName"), bill.optString("invoiceNumber"), bill.optString("id"))
-                                    .joinToString(" ").contains(query.trim(), ignoreCase = true)
+                        if (destination == "home") item {
+                            Box(Modifier.padding(bottom = 18.dp)) {
+                                NeedsDecision(held, words, screen.busy, { navigate("review") }, model::show)
+                            }
                         }
-                        billsPanel(
-                            words(if (page == "home") R.string.recent else if (page == "review") R.string.review_queue else R.string.bills),
-                            bills, visible, words, query, { query = it }, filter, { filter = it }, page == "review",
-                            screen.busy, screen.dashboard?.nextCursor != null, model::loadMore, model::refresh, model::show
-                        )
-                        if (page == "home") item {
-                            TextButton(onClick = { navigate("budget") }) { Text(words(R.string.weekly_budget)) }
+                        if (destination != "budget") {
+                            val source = when (destination) {
+                                "review" -> held
+                                else -> bills
+                            }
+                            val visible = source.filter { bill ->
+                                val status = bill.optString("status")
+                                (filter.isEmpty() || status == filter || filter == "blocked" && status == "rejected") &&
+                                    listOf(bill.optString("supplierName"), bill.optString("invoiceNumber"), bill.optString("id"))
+                                        .joinToString(" ").contains(query.trim(), ignoreCase = true)
+                            }
+                            billsPanel(
+                                words(if (destination == "home") R.string.recent else if (destination == "review") R.string.review_queue else R.string.bills),
+                                bills, visible, words, query, { query = it }, filter, { filter = it }, destination == "review",
+                                screen.busy, screen.dashboard?.nextCursor != null, model::loadMore, model::refresh, model::show
+                            )
+                            if (destination == "home") item {
+                                TextButton(onClick = { navigate("budget") }) { Text(words(R.string.weekly_budget)) }
+                            }
                         }
                     }
                 }
@@ -326,7 +359,7 @@ private fun Workspace(model: BillsModel) {
         }
     }
 
-    if (capture) {
+    if (capture && screen.detail == null) {
         UploadDialog(screen.draft, words, screen.connected, screen.busy, submitting,
             if (cameraError) words(R.string.camera_unavailable) else failure,
             close = { capture = false },
@@ -440,7 +473,8 @@ private fun LazyListScope.billsPanel(
                         listOf("" to R.string.all, "paid" to R.string.paid, "held" to R.string.held, "blocked" to R.string.blocked).forEach { (value, label) ->
                             val active = value == filter
                             val count = if (value.isEmpty()) all.size else all.count { it.optString("status") == value || value == "blocked" && it.optString("status") == "rejected" }
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (active) Color.White else Color.Transparent)
+                            val selection by animateColorAsState(if (active) Color.White else Color.Transparent, tween(180), label = "Bill filter")
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(selection)
                                 .selectable(active, role = Role.Tab, onClick = { changeFilter(value) }).heightIn(min = 44.dp).padding(horizontal = 2.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.Center) {
                                 Text("${words(label)} $count", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
@@ -455,7 +489,7 @@ private fun LazyListScope.billsPanel(
     itemsIndexed(bills, key = { _, bill -> bill.getString("id") }) { index, bill ->
         val shape = if (index == bills.lastIndex && !hasMore) RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
             else androidx.compose.ui.graphics.RectangleShape
-        Column(Modifier.fillMaxWidth().background(Glass, shape).padding(horizontal = 14.dp)) {
+        Column(Modifier.animateItem().fillMaxWidth().background(Glass, shape).padding(horizontal = 14.dp)) {
             HorizontalDivider(color = Hairline)
             BillRow(bill, words, busy) { open(bill.getString("id")) }
         }

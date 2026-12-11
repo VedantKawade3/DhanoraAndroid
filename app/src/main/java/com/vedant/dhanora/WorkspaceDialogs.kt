@@ -1,6 +1,21 @@
 package com.vedant.dhanora
 
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -42,6 +57,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +83,34 @@ import java.io.File
 import java.util.Locale
 import org.json.JSONObject
 
+@Composable
+private fun WorkspaceModal(
+    bottomSheet: Boolean,
+    busy: Boolean,
+    onClose: () -> Unit,
+    content: @Composable (dismiss: () -> Unit, controlsEnabled: Boolean) -> Unit
+) {
+    val visibility = remember { MutableTransitionState(false).apply { targetState = true } }
+    val close by rememberUpdatedState(onClose)
+    val dismiss: () -> Unit = { if (!busy) visibility.targetState = false }
+    LaunchedEffect(visibility.isIdle, visibility.targetState, busy) {
+        if (visibility.isIdle && !visibility.targetState && !busy) close()
+    }
+    val enter = if (bottomSheet) slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it }
+        else scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = .96f)
+    val exit = if (bottomSheet) slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it }
+        else scaleOut(tween(160), targetScale = .96f)
+
+    Dialog(
+        onDismissRequest = dismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !bottomSheet)
+    ) {
+        AnimatedVisibility(visibility, enter = enter + fadeIn(tween(180)), exit = exit + fadeOut(tween(160))) {
+            content(dismiss, !busy && visibility.targetState)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UploadDialog(
@@ -73,19 +119,26 @@ internal fun UploadDialog(
     openDraft: () -> Unit, submit: () -> Unit
 ) {
     var samples by rememberSaveable { mutableStateOf(false) }
-    Dialog(onDismissRequest = { if (!busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    WorkspaceModal(bottomSheet = false, busy = busy, onClose = close) { dismiss, controlsEnabled ->
         Surface(
-            Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth(),
+            Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth().animateContentSize(tween(220)),
             shape = RoundedCornerShape(28.dp), color = Color(0xFFF7FAF8), tonalElevation = 0.dp,
             border = BorderStroke(1.dp, Color.White)
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(words(if (submitting) R.string.checking else R.string.add_bill), style = MaterialTheme.typography.headlineSmall)
-                        Text(words(if (submitting) R.string.checking_subtitle else R.string.types), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                    AnimatedContent(
+                        targetState = submitting,
+                        modifier = Modifier.weight(1f),
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+                        label = "Upload phase"
+                    ) { checking ->
+                        Column {
+                            Text(words(if (checking) R.string.checking else R.string.add_bill), style = MaterialTheme.typography.headlineSmall)
+                            Text(words(if (checking) R.string.checking_subtitle else R.string.types), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
-                    CloseButton(words, !busy, close)
+                    CloseButton(words, controlsEnabled, dismiss)
                 }
                 if (failure != null) FailureBanner(failure)
                 if (draft == null) {
@@ -93,7 +146,7 @@ internal fun UploadDialog(
                     Column(
                         Modifier.fillMaxWidth().clip(shape).background(Jade.copy(alpha = .035f))
                             .border(1.dp, Jade.copy(alpha = .3f), shape)
-                            .clickable(enabled = !busy, role = Role.Button, onClick = choose).heightIn(min = 180.dp).padding(22.dp),
+                            .clickable(enabled = controlsEnabled, role = Role.Button, onClick = choose).heightIn(min = 180.dp).padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                     ) {
@@ -105,38 +158,40 @@ internal fun UploadDialog(
                     }
                 } else {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Mist).padding(10.dp)) {
-                        DraftPreview(draft, words)
+                        key(draft.key) { DraftPreview(draft, words) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(draft.name, fontWeight = FontWeight.SemiBold)
                             Text("${((draft.file.length() + 512) / 1024).coerceAtLeast(1)} KB", style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
-                        if (!submitting) TextButton(onClick = choose, enabled = !busy) { Text(words(R.string.replace_file)) }
+                        if (!submitting) TextButton(onClick = choose, enabled = controlsEnabled) { Text(words(R.string.replace_file)) }
                     }
                     if (submitting) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(words(R.string.checks), style = MaterialTheme.typography.titleMedium)
                         CheckTrail(listOf("run", "wait", "wait", "wait", "wait", "wait", "wait"), Modifier.fillMaxWidth(), 6)
                     } else {
-                        TextButton(onClick = openDraft, enabled = !busy) { Text(words(R.string.full_preview)) }
+                        TextButton(onClick = openDraft, enabled = controlsEnabled) { Text(words(R.string.full_preview)) }
                         Text(words(R.string.eligible), style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
                     }
                 }
                 if (!submitting) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = !busy, onClick = takePhoto) { Text(words(R.string.camera)) }
-                        if (!connected) TextButton(enabled = !busy, onClick = { samples = !samples }) { Text(words(R.string.samples)) }
+                        OutlinedButton(enabled = controlsEnabled, onClick = takePhoto) { Text(words(R.string.camera)) }
+                        if (!connected) TextButton(enabled = controlsEnabled, onClick = { samples = !samples }) { Text(words(R.string.samples)) }
                     }
-                    if (samples && !connected) {
-                        Text(words(R.string.local_order), style = MaterialTheme.typography.bodySmall)
-                        listOf("01-grocery.jpg", "02-dairy.pdf", "03-duplicate.pdf", "04-changed-payee.pdf", "05-amount-difference.pdf", "06-budget.pdf").forEach { file ->
-                            TextButton(enabled = !busy, onClick = { sample("samples/$file") }) { Text(file) }
+                    AnimatedVisibility(samples && !connected) {
+                        Column {
+                            Text(words(R.string.local_order), style = MaterialTheme.typography.bodySmall)
+                            listOf("01-grocery.jpg", "02-dairy.pdf", "03-duplicate.pdf", "04-changed-payee.pdf", "05-amount-difference.pdf", "06-budget.pdf").forEach { file ->
+                                TextButton(enabled = controlsEnabled, onClick = { sample("samples/$file") }) { Text(file) }
+                            }
                         }
                     }
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        OutlinedButton(enabled = !busy, onClick = close) { Text(words(R.string.cancel)) }
-                        Button(enabled = draft != null && !busy, onClick = submit) {
+                        OutlinedButton(enabled = controlsEnabled, onClick = dismiss) { Text(words(R.string.cancel)) }
+                        Button(enabled = draft != null && controlsEnabled, onClick = submit) {
                             WebIcon(R.drawable.nav_upload, Color.White, 16)
                             Text(words(R.string.submit), modifier = Modifier.padding(start = 6.dp))
                         }
@@ -186,12 +241,9 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
     var note by rememberSaveable(id) { mutableStateOf("") }
     val scroll = key(id) { rememberScrollState() }
 
-    Dialog(
-        onDismissRequest = { if (!busy) model.closeDetail() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
+    WorkspaceModal(bottomSheet = true, busy = busy, onClose = model::closeDetail) { dismiss, controlsEnabled ->
         Box(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
-            Box(Modifier.matchParentSize().clickable(enabled = !busy, onClickLabel = words(R.string.cancel), onClick = model::closeDetail))
+            Box(Modifier.matchParentSize().clickable(enabled = controlsEnabled, onClickLabel = words(R.string.cancel), onClick = dismiss))
             Surface(Modifier.align(Alignment.BottomCenter).padding(top = 32.dp).widthIn(max = 556.dp).fillMaxWidth().fillMaxHeight(),
                 shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), color = Color(0xFFF1F5F2),
                 border = BorderStroke(1.dp, Color.White)
@@ -206,7 +258,7 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                             StatusChip(status, words(statusResource(status)))
                             Text(bill.optionalString("invoiceNumber")?.let { words(R.string.bill_reference, it) } ?: id.take(8),
                                 style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(1f))
-                            CloseButton(words, !busy, model::closeDetail)
+                            CloseButton(words, controlsEnabled, dismiss)
                         }
                         Column {
                             Text(supplier, style = MaterialTheme.typography.headlineSmall)
@@ -214,7 +266,7 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                         }
                         if (failure != null) FailureBanner(failure)
                         DecisionCallout(bill, supplier, words, model.marathi)
-                        if (status == "processing") OutlinedButton(onClick = { model.show(id) }, enabled = !busy) { Text(words(R.string.refresh)) }
+                        if (status == "processing") OutlinedButton(onClick = { model.show(id) }, enabled = controlsEnabled) { Text(words(R.string.refresh)) }
                         if (reason == "payee_changed") {
                             AccountTile(words(R.string.on_bill), detail.optionalString("submittedDestination"), warning = true)
                             Text("≠", color = Amber, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -240,19 +292,19 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                                 if (orderAmount != null) Metadata(words(R.string.order_amount), paise(orderAmount))
                             }
                             if (detail.optBoolean("hasSourceDocument")) {
-                                OutlinedButton(enabled = !busy, onClick = { model.openOriginal(id) { file, type -> openDocument(context, file, type) } }) {
+                                OutlinedButton(enabled = controlsEnabled, onClick = { model.openOriginal(id) { file, type -> openDocument(context, file, type) } }) {
                                     WebIcon(R.drawable.nav_download, size = 16)
                                     Text(words(R.string.original), modifier = Modifier.padding(start = 6.dp))
                                 }
                             }
                             detail.optionalString("duplicateOfId")?.let { earlier ->
-                                OutlinedButton(enabled = !busy, onClick = { model.show(earlier) }) { Text(words(R.string.earlier)) }
+                                OutlinedButton(enabled = controlsEnabled, onClick = { model.show(earlier) }) { Text(words(R.string.earlier)) }
                             }
                         }
                         detail.optionalString("sandboxPaymentId")?.let { receipt ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) { Metadata(words(R.string.receipt_label), receipt) }
-                                IconButton(onClick = {
+                                IconButton(enabled = controlsEnabled, onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText(words(R.string.receipt_label), receipt))
                                 }) { Icon(painterResource(R.drawable.nav_copy), words(R.string.copy_receipt)) }
@@ -272,7 +324,7 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                         }
                         CheckSteps(checks, words, model.marathi)
                         if (detail.optBoolean("hasSourceDocument")) {
-                            TextButton(enabled = !busy, onClick = {
+                            TextButton(enabled = controlsEnabled, onClick = {
                                 model.openOriginal(id) { file, type ->
                                     downloadPath = file.path
                                     val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"
@@ -285,20 +337,25 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                         }
                         HorizontalDivider(color = Hairline)
                         val audit = detail.getJSONArray("audit").objects()
-                        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(enabled = controlsEnabled, onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                             WebIcon(R.drawable.nav_clock, size = 16)
                             Text(words(R.string.audit), modifier = Modifier.weight(1f).padding(start = 8.dp))
                             Text("${audit.size} ${if (expanded) "▴" else "▾"}")
                         }
-                        if (expanded) audit.asReversed().forEach { event ->
-                            val explanation = if (model.marathi) evidenceMr[event.optString("code")] ?: event.getString("message") else event.getString("message")
-                            Column {
-                                Text("$explanation · ${event.getString("actor")}", style = MaterialTheme.typography.bodySmall)
-                                Text(shopTime(event.getString("at"), model.marathi), style = MaterialTheme.typography.labelMedium, color = Muted)
+                        AnimatedVisibility(expanded, enter = expandVertically(tween(200)) + fadeIn(tween(200)),
+                            exit = shrinkVertically(tween(160)) + fadeOut(tween(160))) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                audit.asReversed().forEach { event ->
+                                    val explanation = if (model.marathi) evidenceMr[event.optString("code")] ?: event.getString("message") else event.getString("message")
+                                    Column {
+                                        Text("$explanation · ${event.getString("actor")}", style = MaterialTheme.typography.bodySmall)
+                                        Text(shopTime(event.getString("at"), model.marathi), style = MaterialTheme.typography.labelMedium, color = Muted)
+                                    }
+                                }
                             }
                         }
                     }
-                    if (status == "held") ReviewFooter(words, supplier, amount, note, { note = it }, action, { action = it }, busy,
+                    if (status == "held") ReviewFooter(words, supplier, amount, note, { note = it }, action, { action = it }, !controlsEnabled,
                         model.screen.connected && reason == "owner_approval_required", model::review)
                 }
             }
@@ -410,7 +467,7 @@ private fun ReviewFooter(
     words: Wording, supplier: String, amount: Long?, note: String, changeNote: (String) -> Unit,
     action: String?, choose: (String?) -> Unit, busy: Boolean, canApprove: Boolean, review: (String, String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFFF7FAF8))) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFFF7FAF8)).animateContentSize(tween(200))) {
         HorizontalDivider(color = Hairline)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (action == null) {
