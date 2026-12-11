@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -21,14 +20,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun BrandLaunch(onSettled: () -> Unit) {
     val separation = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        withFrameNanos { }
-        separation.animateTo(1f, tween(100, easing = FastOutSlowInEasing))
-        separation.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+        delay(60L)
+        separation.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+        separation.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
+        delay(60L)
         onSettled()
     }
     val appName = stringResource(R.string.app_name)
