@@ -1,11 +1,5 @@
 package com.vedant.dhanora
 
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -16,41 +10,65 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -83,37 +101,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
             MaterialTheme(colorScheme = lightColorScheme(
-                primary = Color(0xFF006950), onPrimary = Color.White,
-                background = Color(0xFFFAF8F1), onBackground = Color(0xFF102F28),
-                surface = Color(0xFFFFFDF7), onSurface = Color(0xFF102F28),
-                surfaceVariant = Color(0xFFEDF2EA), onSurfaceVariant = Color(0xFF405449),
-                secondaryContainer = Color(0xFFD9EEDF), onSecondaryContainer = Color(0xFF104637)
-            )) {
-                Workspace(model)
+                primary = Jade, onPrimary = Color.White, background = Mist, onBackground = Ink,
+                surface = Mist, onSurface = Ink, error = Red, onSurfaceVariant = SecondaryInk
+            ), typography = workspaceTypography()) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Ink) { Workspace(model) }
             }
         }
     }
 }
 
-private class Wording(context: Context, marathi: Boolean) {
+internal class Wording(context: Context, marathi: Boolean) {
     private val local = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
         setLocale(if (marathi) Locale.forLanguageTag("mr-IN") else Locale.ENGLISH)
     })
     operator fun invoke(id: Int, vararg arguments: Any): String = local.getString(id, *arguments)
+    fun quantity(id: Int, count: Int): String = local.resources.getQuantityString(id, count, count)
 }
 private val rupee = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply {
     minimumFractionDigits = 0
     maximumFractionDigits = 2
 }
-private fun paise(value: Long) = "₹" + rupee.format(java.math.BigDecimal.valueOf(value, 2))
-private fun statusResource(status: String) = when (status) {
+internal fun paise(value: Long) = "₹" + rupee.format(java.math.BigDecimal.valueOf(value, 2))
+internal fun statusResource(status: String) = when (status) {
     "paid" -> R.string.paid
     "held" -> R.string.held
     "blocked" -> R.string.blocked
     "rejected" -> R.string.rejected
     else -> R.string.processing
 }
-private fun reasonResource(code: String) = when (code) {
+internal fun reasonResource(code: String) = when (code) {
     "verified" -> R.string.verified
     "duplicate_invoice" -> R.string.duplicate_invoice
     "payee_changed" -> R.string.payee_changed
@@ -151,28 +167,30 @@ private fun Workspace(model: BillsModel) {
     val context = LocalContext.current
     val words = remember(context, model.marathi) { Wording(context, model.marathi) }
     var page by rememberSaveable { mutableStateOf("home") }
-    val settings = page == "settings"
-    val review = page == "review"
-    val budget = page == "budget"
-    val billsTab = page == "bills"
-    val showSuppliers = page == "suppliers"
     var capture by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
-    var samples by rememberSaveable { mutableStateOf(false) }
+    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraError by rememberSaveable { mutableStateOf(false) }
+    var submitting by rememberSaveable { mutableStateOf(false) }
+
     fun navigate(destination: String) {
         page = destination
         query = ""
         filter = ""
     }
-    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var cameraError by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(screen.failure, screen.connected) {
+
+    LaunchedEffect(screen.failure) {
         if (screen.failure?.code == "session_expired") {
             capture = false
             navigate("settings")
         }
     }
+    LaunchedEffect(screen.detail, screen.busy) {
+        if (screen.detail != null) capture = false
+        if (!screen.busy) submitting = false
+    }
+
     val document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.import(uri)
     }
@@ -181,385 +199,356 @@ private fun Workspace(model: BillsModel) {
         if (ok && path != null) model.import(Uri.parse(path), camera = true)
         cameraPath = null
     }
-    LaunchedEffect(screen.detail?.getJSONObject("invoice")?.optString("id")) {
-        if (screen.detail != null) capture = false
-    }
-    BackHandler(capture || screen.detail != null || page != "home") {
-        when {
-            capture -> capture = false
-            screen.detail != null -> model.closeDetail()
-            else -> navigate("home")
-        }
-    }
-    val atRoot = !capture && screen.detail == null
-    Scaffold(bottomBar = {
-        if (!capture) Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp)) {
-            if (!settings) Button(onClick = { model.closeDetail(); capture = true }, enabled = !screen.busy, modifier = Modifier.fillMaxWidth()) {
-                Text(words(if (screen.draft == null) R.string.add_bill else R.string.open_draft))
-            }
-            if (atRoot) androidx.compose.material3.NavigationBar(containerColor = MaterialTheme.colorScheme.surface,
-                windowInsets = androidx.compose.foundation.layout.WindowInsets(0)) {
-                val current = when { settings -> 3; showSuppliers -> 2; billsTab || review -> 1; else -> 0 }
-                val tabs = listOf(R.string.home to R.drawable.nav_home, R.string.short_bills to R.drawable.nav_bills,
-                    R.string.suppliers to R.drawable.nav_suppliers, R.string.settings to R.drawable.nav_settings)
-                tabs.forEachIndexed { index, (label, icon) ->
-                    NavigationBarItem(selected = current == index, onClick = {
-                        navigate(listOf("home", "bills", "suppliers", "settings")[index])
-                    }, label = { Text(words(label)) }, icon = {
-                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null)
-                    })
-                }
-            }
-        }
-    }) { padding ->
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(page, capture, screen.detail?.getJSONObject("invoice")?.optString("id")) { listState.scrollToItem(0) }
+
+    BackHandler(page != "home" && !capture && screen.detail == null) { navigate("home") }
+    val listState = key(page) { rememberLazyListState() }
+    val bills = screen.dashboard?.bills.orEmpty()
+    val held = bills.filter { it.optString("status") == "held" }
+    val mode = words(if (screen.connected) R.string.shop_sandbox else R.string.local)
+    val title = words(when (page) {
+        "bills" -> R.string.bills
+        "review" -> R.string.review_queue
+        "budget" -> R.string.weekly_budget
+        "suppliers" -> R.string.suppliers
+        "settings" -> R.string.settings
+        else -> R.string.workspace_title
+    })
+    val failure = screen.failure?.let { failureText(it, words) }
+
+    Box(Modifier.fillMaxSize().background(Mist).background(Brush.radialGradient(
+        listOf(Jade.copy(alpha = .07f), Color.Transparent), center = Offset.Zero, radius = 720f
+    ))) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 134.dp)
         ) {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("Dhanora", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Patil Kirana", style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = { model.language(!model.marathi) }) { Text(if (model.marathi) "English" else "मराठी") }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(words(if (screen.connected) R.string.connected else R.string.local), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    
-                }
-                if (screen.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                screen.failure?.let { Text(failureText(it, words), color = MaterialTheme.colorScheme.error) }
-                if (cameraError) Text(words(R.string.camera_unavailable), color = MaterialTheme.colorScheme.error)
-                if (settings) {
-                    Text(words(R.string.settings), style = MaterialTheme.typography.headlineSmall)
-                    ConnectionForm(model, words) { navigate("home") }
-                }
-            }
-            if (settings) {
-                item { HorizontalDivider() }
-            } else if (capture) {
-                item {
-                    Text(words(R.string.add_bill), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(enabled = !screen.busy, onClick = { capture = false }) { Text(words(R.string.cancel)) }
-                    Text(words(R.string.types))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        OutlinedButton(enabled = !screen.busy, onClick = {
-                            document.launch(arrayOf("application/pdf", "image/jpeg", "image/png"))
-                        }) { Text(words(R.string.choose)) }
-                        OutlinedButton(enabled = !screen.busy, onClick = {
-                            val folder = File(context.cacheDir, "camera").also { it.mkdirs() }
-                            val image = File.createTempFile("bill-", ".jpg", folder)
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.documents", image)
-                            cameraPath = uri.toString()
-                            cameraError = runCatching { camera.launch(uri) }.isFailure
-                        }) { Text(words(R.string.camera)) }
-                    }
-                    screen.draft?.let { draft ->
-                        DraftPreview(draft, words)
-                        TextButton(enabled = !screen.busy, onClick = {
-                            model.openDraft { file, type ->
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.documents", file)
-                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
-                                    .setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                            }
-                        }) { Text(words(R.string.full_preview)) }
-                        Text("Patil Kirana · " + words(if (screen.connected) R.string.connected else R.string.local))
-                        Text(words(R.string.eligible))
-                        Text(draft.name, fontWeight = FontWeight.SemiBold)
-                        Button(enabled = !screen.busy, onClick = model::submit) { Text(words(R.string.submit)) }
-                    }
-                    if (!screen.connected) {
-                        TextButton(onClick = { samples = !samples }) { Text(words(R.string.samples)) }
-                        if (samples) Text(words(R.string.local_order))
-                    }
-                }
-                if (!screen.connected && samples) {
-                    items(listOf("01-grocery.jpg", "02-dairy.pdf", "03-duplicate.pdf", "04-changed-payee.pdf", "05-amount-difference.pdf", "06-budget.pdf")) { sample ->
-                        TextButton(enabled = !screen.busy, onClick = { model.sample("samples/$sample") }) { Text(sample) }
-                    }
-                }
-            } else if (screen.detail != null) {
-                item { BillDetails(screen.detail, screen.dashboard, words, model) }
-            } else if (showSuppliers) {
-                item {
-                    Text(words(R.string.suppliers), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = { navigate("home") }) { Text(words(R.string.back)) }
-                }
-                items(screen.dashboard?.suppliers.orEmpty(), key = { it.getString("id") }) { supplier ->
-                    Text(supplier.getString("name"), fontWeight = FontWeight.SemiBold)
-                    Text(supplier.optString("maskedDestination"))
-                    HorizontalDivider()
-                }
-            } else {
-                item {
-                    Text(words(when (page) {
-                        "bills" -> R.string.bills
-                        "review" -> R.string.review_queue
-                        "budget" -> R.string.weekly_budget
-                        else -> R.string.home
-                    }), style = MaterialTheme.typography.headlineSmall)
-                    if (page == "home" || budget) screen.dashboard?.budget?.let { BudgetCard(it, words) }
-                    FlowRow {
-                        if (page == "home") TextButton(onClick = { navigate("budget") }) { Text(words(R.string.weekly_budget)) }
-                        if (page == "home" || billsTab) TextButton(onClick = { navigate("review") }) {
-                            Text(words(R.string.review_queue) + " · " + screen.dashboard?.bills.orEmpty().count { it.optString("status") == "held" })
+                Column(Modifier.padding(bottom = 22.dp)) {
+                    ShopHeader(mode, model.marathi, model::language)
+                    Spacer(Modifier.height(16.dp))
+                    Text(title, style = MaterialTheme.typography.headlineLarge)
+                    if (page == "home" || page == "budget") {
+                        screen.dashboard?.budget?.let { value ->
+                            val period = budgetPeriod(value.optString("weekStart"), value.optString("weekEndExclusive"), model.marathi)
+                            Text(period, color = SecondaryInk, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                         }
-                        TextButton(enabled = !screen.busy, onClick = model::refresh) { Text(words(R.string.refresh)) }
+                    }
+                    if (page == "review") Text(words(R.string.review_blurb), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                    if (page != "settings") Text(words(R.string.sandbox_only), color = Muted, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(top = 8.dp))
+                    if (screen.busy && !capture && screen.detail == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    if (!capture && screen.detail == null && failure != null) FailureBanner(failure)
+                }
+            }
+            when (page) {
+                "settings" -> item {
+                    WorkspaceSurface {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            ShopHeader(mode, model.marathi, model::language)
+                            Text(words(R.string.sandbox_only), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                            ConnectionForm(model, words)
+                        }
                     }
                 }
-                val bills = screen.dashboard?.bills.orEmpty()
-                if (page == "home") {
-                    val held = bills.filter { it.optString("status") == "held" }
-                    if (held.isNotEmpty()) {
-                        item { Text(words(R.string.held), style = MaterialTheme.typography.titleMedium) }
-                        items(held, key = { it.getString("id") }) { row -> BillRow(row, words, model) }
+                "suppliers" -> item {
+                    WorkspaceSurface {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
+                            Text(words(R.string.suppliers), style = MaterialTheme.typography.headlineSmall)
+                            screen.dashboard?.suppliers.orEmpty().sortedBy { it.optString("name") }.forEach { supplier ->
+                                HorizontalDivider(Modifier.padding(top = 8.dp), color = Hairline)
+                                val name = supplier.getString("name")
+                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Avatar(name)
+                                    Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                    if (supplier.optBoolean("verified")) WebIcon(R.drawable.nav_shield, Jade, 16)
+                                    Text(supplier.optString("maskedDestination"), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                     }
-                    item { Text(words(R.string.recent), style = MaterialTheme.typography.titleMedium) }
                 }
-                if (!budget) {
-                    item {
-                        OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(words(R.string.search_bill)) }, modifier = Modifier.fillMaxWidth())
-                        if (!review) FlowRow { listOf("", "held", "paid", "blocked", "processing", "rejected").forEach { value ->
-                            TextButton(onClick = { filter = value }) { Text((if (value == filter) "✓ " else "") + words(if (value.isEmpty()) R.string.all else statusResource(value))) }
-                        } }
+                else -> {
+                    if (page == "home" || page == "budget") item {
+                        screen.dashboard?.budget?.let { value ->
+                            Box(Modifier.padding(bottom = 18.dp)) { BudgetCard(value, words) }
+                        }
                     }
-                    val rows = bills.filter {
-                        val status = it.optString("status")
-                        (!review || status == "held") && (page != "home" || status != "held") &&
-                            (filter.isEmpty() || status == filter) &&
-                            (it.optString("supplierName") + " " + it.optString("invoiceNumber")).contains(query.trim(), ignoreCase = true)
+                    if (page == "budget") item {
+                        screen.dashboard?.budget?.let { value ->
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                listOf(R.string.spent_week to "spentPaise", R.string.reserved_label to "reservedPaise",
+                                    R.string.weekly_budget to "limitPaise").forEach { (label, id) ->
+                                    WorkspaceSurface(Modifier.fillMaxWidth(), radius = 22) {
+                                        Column(Modifier.padding(20.dp)) {
+                                            Text(words(label), color = SecondaryInk)
+                                            Money(value.getLong(id), 40)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if (rows.isEmpty() && !screen.busy) item { Text(words(R.string.no_matches)) }
-                    items(rows, key = { it.getString("id") }) { row -> BillRow(row, words, model) }
-                    if (screen.dashboard?.nextCursor != null) item {
-                        OutlinedButton(enabled = !screen.busy, onClick = model::loadMore) { Text(words(R.string.more)) }
+                    if (page == "home") item {
+                        Box(Modifier.padding(bottom = 18.dp)) {
+                            NeedsDecision(held, words, screen.busy, { navigate("review") }, model::show)
+                        }
+                    }
+                    if (page != "budget") {
+                        val source = when (page) {
+                            "review" -> held
+                            else -> bills
+                        }
+                        val visible = source.filter { bill ->
+                            val status = bill.optString("status")
+                            (filter.isEmpty() || status == filter || filter == "blocked" && status == "rejected") &&
+                                listOf(bill.optString("supplierName"), bill.optString("invoiceNumber"), bill.optString("id"))
+                                    .joinToString(" ").contains(query.trim(), ignoreCase = true)
+                        }
+                        billsPanel(
+                            words(if (page == "home") R.string.recent else if (page == "review") R.string.review_queue else R.string.bills),
+                            bills, visible, words, query, { query = it }, filter, { filter = it }, page == "review",
+                            screen.busy, screen.dashboard?.nextCursor != null, model::loadMore, model::refresh, model::show
+                        )
+                        if (page == "home") item {
+                            TextButton(onClick = { navigate("budget") }) { Text(words(R.string.weekly_budget)) }
+                        }
                     }
                 }
             }
-            item { Text(words(R.string.sandbox_only), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 18.dp)) }
+        }
+        Box(Modifier.align(Alignment.BottomCenter)) {
+            WorkspaceDock(
+                when (page) { "review" -> "bills"; "budget" -> "home"; else -> page },
+                words, screen.busy, ::navigate
+            ) { capture = true }
+        }
+    }
+
+    if (capture) {
+        UploadDialog(screen.draft, words, screen.connected, screen.busy, submitting,
+            if (cameraError) words(R.string.camera_unavailable) else failure,
+            close = { capture = false },
+            choose = {
+                cameraError = false
+                document.launch(arrayOf("application/pdf", "image/jpeg", "image/png"))
+            },
+            takePhoto = {
+                cameraError = runCatching {
+                    val folder = File(context.cacheDir, "camera").also { it.mkdirs() }
+                    val image = File.createTempFile("bill-", ".jpg", folder)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.documents", image)
+                    cameraPath = uri.toString()
+                    camera.launch(uri)
+                }.isFailure
+            },
+            sample = model::sample,
+            openDraft = { model.openDraft { file, type -> openDocument(context, file, type) } },
+            submit = { submitting = true; model.submit() }
+        )
+    }
+    screen.detail?.let { detail -> BillDetails(detail, screen.dashboard, words, model, failure) }
+}
+
+@Composable
+private fun ShopHeader(mode: String, marathi: Boolean, changeLanguage: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Avatar("Patil Kirana", shop = true)
+        Column(Modifier.weight(1f)) {
+            Text("Patil Kirana", fontWeight = FontWeight.SemiBold)
+            Text(mode, color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        LanguageSwitch(marathi, changeLanguage)
+    }
+}
+
+@Composable
+internal fun FailureBanner(message: String) {
+    Text(message, color = Red, modifier = Modifier.padding(top = 8.dp).fillMaxWidth()
+        .background(Color(0xFFFAE5E1), RoundedCornerShape(12.dp)).padding(12.dp))
+}
+
+internal fun openDocument(context: Context, file: File, type: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.documents", file)
+    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+        .setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+}
+
+@Composable
+private fun NeedsDecision(held: List<JSONObject>, words: Wording, busy: Boolean, queue: () -> Unit, open: (String) -> Unit) {
+    WorkspaceSurface(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(words(R.string.needs_decision), style = MaterialTheme.typography.titleMedium)
+                Text(held.size.toString(), style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.background(Hairline, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+                Spacer(Modifier.weight(1f))
+                if (held.isNotEmpty()) TextButton(onClick = queue, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text(words(R.string.open_queue))
+                }
+            }
+            if (held.isEmpty()) Text(words(R.string.nothing_held), style = MaterialTheme.typography.bodyMedium, color = SecondaryInk, modifier = Modifier.padding(vertical = 10.dp))
+            held.take(3).forEach { bill ->
+                val shape = RoundedCornerShape(18.dp)
+                Surface(
+                    onClick = { open(bill.getString("id")) }, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(), color = Color.White.copy(alpha = .74f), shape = shape,
+                    border = BorderStroke(1.dp, Ink.copy(alpha = .05f))
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(34.dp).border(1.dp, Amber.copy(alpha = .22f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            WebIcon(R.drawable.nav_pause, Amber, 17)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(bill.optionalString("supplierName") ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
+                            Text(trailCaption(bill, words, queue = true), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                            CheckTrail(invoiceTrail(bill), Modifier.padding(top = 18.dp, bottom = 3.dp).widthIn(max = 124.dp))
+                        }
+                        Money(bill.optionalLong("amountPaise"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.billsPanel(
+    title: String, all: List<JSONObject>, bills: List<JSONObject>, words: Wording,
+    query: String, search: (String) -> Unit, filter: String, changeFilter: (String) -> Unit, heldOnly: Boolean,
+    busy: Boolean, hasMore: Boolean, more: () -> Unit, refresh: () -> Unit, open: (String) -> Unit
+) {
+    item {
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Column(Modifier.fillMaxWidth().background(Glass, shape)
+            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(query, search, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text(words(R.string.search_bill), style = MaterialTheme.typography.bodySmall) },
+                leadingIcon = { WebIcon(R.drawable.nav_search, size = 17) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { search("") }) {
+                        Icon(painterResource(R.drawable.nav_close), words(R.string.clear_search))
+                    }
+                }, shape = RoundedCornerShape(14.dp), colors = glassFieldColors())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!heldOnly) {
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Ink.copy(alpha = .06f)).padding(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf("" to R.string.all, "paid" to R.string.paid, "held" to R.string.held, "blocked" to R.string.blocked).forEach { (value, label) ->
+                            val active = value == filter
+                            val count = if (value.isEmpty()) all.size else all.count { it.optString("status") == value || value == "blocked" && it.optString("status") == "rejected" }
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (active) Color.White else Color.Transparent)
+                                .selectable(active, role = Role.Tab, onClick = { changeFilter(value) }).heightIn(min = 44.dp).padding(horizontal = 2.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text("${words(label)} $count", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                } else Spacer(Modifier.weight(1f))
+                IconButton(onClick = refresh, enabled = !busy) { Icon(painterResource(R.drawable.nav_refresh), words(R.string.refresh)) }
+            }
+        }
+    }
+    itemsIndexed(bills, key = { _, bill -> bill.getString("id") }) { index, bill ->
+        val shape = if (index == bills.lastIndex && !hasMore) RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+            else androidx.compose.ui.graphics.RectangleShape
+        Column(Modifier.fillMaxWidth().background(Glass, shape).padding(horizontal = 14.dp)) {
+            HorizontalDivider(color = Hairline)
+            BillRow(bill, words, busy) { open(bill.getString("id")) }
+        }
+    }
+    if (hasMore || bills.isEmpty()) item {
+        Box(Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).padding(8.dp),
+            contentAlignment = Alignment.Center) {
+            if (hasMore) TextButton(onClick = more, enabled = !busy) { Text(words(R.string.more)) }
+            else if (!busy) Text(words(if (heldOnly && query.isBlank()) R.string.nothing_held else R.string.no_matches),
+                color = SecondaryInk, modifier = Modifier.padding(12.dp))
         }
     }
 }
 
 @Composable
-private fun BillRow(row: JSONObject, words: Wording, model: BillsModel) {
-    Card(
-        onClick = { model.show(row.getString("id")) },
-        enabled = !model.screen.busy,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = if (row.optString("status") == "held") Color(0xFFFFF6DF) else Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCE1D8))
-    ) {
-        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(row.optionalString("supplierName") ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
-            if (row.optString("status") == "held") {
-                val expected = row.optionalLong("expectedPaise")
-                val total = row.optionalLong("amountPaise")
-                if (row.optString("reasonCode") == "po_mismatch" && expected != null && total != null && expected != total) {
-                    Text(words(if (total > expected) R.string.over_order else R.string.under_order, paise(kotlin.math.abs(total - expected))))
-                } else reasonResource(row.optString("reasonCode"))?.let { Text(words(it)) }
-            }
-            Text(listOfNotNull(row.optionalString("invoiceNumber"), row.optionalLong("amountPaise")?.let(::paise), words(statusResource(row.optString("status")))).joinToString(" · "))
+private fun BillRow(bill: JSONObject, words: Wording, busy: Boolean, open: () -> Unit) {
+    val status = bill.optString("status")
+    Row(Modifier.fillMaxWidth().clickable(enabled = !busy, onClick = open).padding(horizontal = 6.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        val name = bill.optionalString("supplierName")
+        Avatar(name)
+        Column(Modifier.weight(1f)) {
+            Text(name ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
+            Text(bill.optionalString("invoiceNumber") ?: bill.getString("id").take(8), style = MaterialTheme.typography.labelMedium, color = Muted)
+            Spacer(Modifier.height(6.dp))
+            CheckTrail(invoiceTrail(bill))
+            Text(trailCaption(bill, words), style = MaterialTheme.typography.labelMedium, color = SecondaryInk, modifier = Modifier.padding(top = 4.dp))
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Money(bill.optionalLong("amountPaise"))
+            StatusChip(status, words(statusResource(status)))
         }
     }
 }
+
+private fun trailCaption(bill: JSONObject, words: Wording, queue: Boolean = false): String {
+    val reason = bill.optString("reasonCode")
+    val amount = bill.optionalLong("amountPaise")
+    val order = bill.optionalLong("expectedPaise")
+    return when {
+        bill.optString("status") == "paid" -> words(R.string.all_checks_passed)
+        bill.optString("status") == "processing" -> words(R.string.checking)
+        reason == "payee_changed" -> words(if (queue) R.string.account_differs else R.string.account_changed)
+        reason == "po_mismatch" && amount != null && order != null && amount != order ->
+            words(if (amount > order) R.string.over_order else R.string.under_order, paise(kotlin.math.abs(amount - order)))
+        else -> reasonResource(reason)?.let { words(it) } ?: bill.optString("summary")
+    }
+}
+
+@Composable
+internal fun glassFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White.copy(alpha = .65f),
+    unfocusedBorderColor = Hairline,
+    focusedBorderColor = Jade
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnectionForm(model: BillsModel, words: Wording, close: () -> Unit) {
+private fun ConnectionForm(model: BillsModel, words: Wording) {
     var url by rememberSaveable { mutableStateOf(model.endpoint) }
     var token by remember { mutableStateOf("") }
     val connected = model.screen.connected
     LaunchedEffect(connected) { if (connected) token = "" }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(words(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text(words(R.string.bearer)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Button(enabled = !model.screen.busy, onClick = { model.connect(url, token) }) { Text(words(R.string.connect)) }
-            if (connected) OutlinedButton(enabled = !model.screen.busy, onClick = { model.localMode(); close() }) { Text(words(R.string.sign_out)) }
+        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(words(R.string.endpoint)) }, shape = RoundedCornerShape(14.dp), colors = glassFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text(words(R.string.bearer)) }, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp), colors = glassFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(enabled = !model.screen.busy, onClick = { model.connect(url, token) }, modifier = Modifier.fillMaxWidth()) {
+            Text(words(R.string.connect))
+        }
+        if (connected) OutlinedButton(enabled = !model.screen.busy, onClick = model::localMode, modifier = Modifier.fillMaxWidth(),
+            border = BorderStroke(1.dp, Red.copy(alpha = .28f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)) {
+            Text(words(R.string.sign_out))
         }
     }
 }
 
-internal fun budgetPeriod(start: String, endExclusive: String): String {
+internal fun budgetPeriod(start: String, endExclusive: String, marathi: Boolean? = null): String {
     val format = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
         timeZone = java.util.TimeZone.getTimeZone("UTC")
         isLenient = false
     }
     return runCatching {
         val end = requireNotNull(format.parse(endExclusive))
-        "$start – " + format.format(java.util.Date(end.time - 86_400_000L))
+        val lastDay = java.util.Date(end.time - 86_400_000L)
+        if (marathi == null) "$start – " + format.format(lastDay) else {
+            val firstDay = requireNotNull(format.parse(start))
+            val locale = Locale.forLanguageTag(if (marathi) "mr-IN" else "en-IN")
+            fun label(pattern: String, date: java.util.Date) = java.text.SimpleDateFormat(pattern, locale).apply {
+                timeZone = format.timeZone
+            }.format(date)
+            val first = if (label("yyyy-MM", firstDay) == label("yyyy-MM", lastDay)) "d" else "d MMM yyyy"
+            "${label(first, firstDay)}–${label("d MMM yyyy", lastDay)}"
+        }
     }.getOrDefault(start)
 }
-
-@Composable
-private fun BudgetCard(budget: JSONObject, words: Wording) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF103E32), contentColor = Color(0xFFF4FBF6)), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(words(R.string.remaining))
-            Text(paise(budget.getLong("remainingPaise")), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text(words(R.string.budget_paid, paise(budget.getLong("spentPaise")), paise(budget.getLong("limitPaise"))))
-            val limit = budget.getLong("limitPaise")
-            val usage = (budget.getLong("spentPaise").toDouble() / maxOf(1L, limit)).coerceIn(0.0, 1.0)
-            LinearProgressIndicator(progress = { usage.toFloat() }, modifier = Modifier.fillMaxWidth())
-            Text(words(R.string.percent_used, Math.round(usage * 100)))
-            val period = remember(budget) { budgetPeriod(budget.optString("weekStart"), budget.optString("weekEndExclusive")) }
-            Text("$period  ·  ${budget.optString("timezone")}", style = MaterialTheme.typography.bodySmall)
-            Text(words(R.string.reserved, paise(budget.getLong("reservedPaise"))))
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wording, model: BillsModel) {
-    val context = LocalContext.current
-    val bill = detail.getJSONObject("invoice")
-    val id = bill.getString("id")
-    val status = bill.getString("status")
-    var downloadPath by rememberSaveable(id) { mutableStateOf<String?>(null) }
-    val saveDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        downloadPath?.let { path ->
-            val file = File(path)
-            val uri = result.data?.data
-            if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) model.saveCopy(file, uri)
-            else file.delete()
-        }
-        downloadPath = null
-    }
-    var action by rememberSaveable(id, bill.optInt("version")) { mutableStateOf<String?>(null) }
-    var expanded by rememberSaveable(id) { mutableStateOf(false) }
-    var note by rememberSaveable(id) { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        TextButton(enabled = !model.screen.busy, onClick = model::closeDetail) { Text(words(R.string.back)) }
-        Text(bill.optionalString("supplierName") ?: words(R.string.unknown), style = MaterialTheme.typography.headlineSmall)
-        bill.optionalLong("amountPaise")?.let { Text(paise(it), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
-        if (status == "processing") OutlinedButton(enabled = !model.screen.busy, onClick = { model.show(id) }) { Text(words(R.string.refresh)) }
-        if (status == "held") Text(words(R.string.no_payment))
-        detail.optionalString("submittedDestination")?.let { Text(words(R.string.submitted_dest, it)) }
-        Text(listOfNotNull(bill.optionalString("invoiceNumber"), words(statusResource(status))).joinToString(" · "), fontWeight = FontWeight.SemiBold)
-        val reason = reasonResource(bill.optString("reasonCode"))?.let { words(it) }
-        Text(if (model.marathi) reason ?: bill.optString("summary") else bill.optString("summary").ifBlank { reason.orEmpty() })
-        detail.optJSONObject("purchaseOrder")?.let { Text(words(R.string.purchase_order, it.getString("id"), paise(it.getLong("expectedPaise")))) }
-        dashboard?.suppliers?.find { it.getString("id") == bill.optionalString("supplierId") }?.let {
-            Text(words(R.string.verified_payee, it.getString("maskedDestination")))
-        }
-        detail.optionalString("sandboxPaymentId")?.let { Text(words(R.string.receipt, it)) }
-        if (detail.optBoolean("hasSourceDocument")) OutlinedButton(enabled = !model.screen.busy, onClick = {
-            model.openOriginal(id) { file, type ->
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.documents", file)
-                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
-                    .setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }
-        }) { Text(words(R.string.original)) }
-        if (detail.optBoolean("hasSourceDocument")) TextButton(enabled = !model.screen.busy, onClick = {
-            model.openOriginal(id) { file, type ->
-                downloadPath = file.path
-                val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"
-                val filename = (bill.optionalString("invoiceNumber") ?: id).replace(Regex("""[^\p{L}\p{N}._-]"""), "_")
-                saveDocument.launch(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
-                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType(type)
-                    .putExtra(android.content.Intent.EXTRA_TITLE, "$filename.$extension"))
-            }
-        }) { Text(words(R.string.save_original)) }
-        detail.optionalString("duplicateOfId")?.let { duplicate ->
-            TextButton(enabled = !model.screen.busy, onClick = { model.show(duplicate) }) { Text(words(R.string.earlier)) }
-        }
-        if (status == "held") {
-            OutlinedTextField(value = note, onValueChange = { if (it.length <= 400) note = it }, label = { Text(words(R.string.review_note)) }, modifier = Modifier.fillMaxWidth())
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (model.screen.connected && bill.optString("reasonCode") == "owner_approval_required") {
-                    Button(enabled = !model.screen.busy, onClick = { action = "approve" }) { Text(words(R.string.approve)) }
-                }
-                OutlinedButton(enabled = !model.screen.busy, onClick = { action = "reject" }) { Text(words(R.string.reject)) }
-            }
-        }
-        action?.let { choice ->
-            val label = words(if (choice == "approve") R.string.approve else R.string.reject)
-            AlertDialog(onDismissRequest = { action = null }, title = { Text(label) }, text = {
-                Text(listOfNotNull(bill.optionalString("supplierName"), bill.optionalString("invoiceNumber"), bill.optionalLong("amountPaise")?.let(::paise), words(if (choice == "approve") R.string.approve_info else R.string.reject_info)).joinToString(" · "))
-            }, confirmButton = { Button(onClick = { action = null; model.review(choice, note) }) { Text(label) } },
-            dismissButton = { TextButton(onClick = { action = null }) { Text(words(R.string.keep)) } })
-        }
-        TextButton(onClick = { expanded = !expanded }) { Text(words(R.string.checks) + " / " + words(R.string.audit)) }
-        if (!expanded) return@Column
-        if (model.marathi) Text(words(R.string.evidence_fallback), style = MaterialTheme.typography.bodySmall)
-        Text(words(R.string.checks), style = MaterialTheme.typography.titleMedium)
-        detail.getJSONArray("checks").objects().forEach { check ->
-            val localized = evidenceMr[check.optString("code")]
-            val outcome = evidenceMr[check.optString("outcome")]
-            Text(if (model.marathi && localized != null && outcome != null) "$localized · $outcome" else check.optString("outcome") + " · " + check.getString("explanation"), style = MaterialTheme.typography.bodyMedium)
-        }
-        Text(words(R.string.audit), style = MaterialTheme.typography.titleMedium)
-        detail.getJSONArray("audit").objects().forEach {
-            val event = if (model.marathi) evidenceMr[it.optString("code")] ?: it.getString("message") else it.getString("message")
-            Text("$event · ${it.getString("actor")}", style = MaterialTheme.typography.bodyMedium)
-            Text(shopTime(it.getString("at"), model.marathi), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun DraftPreview(draft: Draft, words: Wording) {
-    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, draft.key) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                if (draft.mime == "application/pdf") {
-                    android.os.ParcelFileDescriptor.open(draft.file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                        android.graphics.pdf.PdfRenderer(fd).use { pdf ->
-                            pdf.openPage(0).use { page ->
-                                val scale = 800f / maxOf(page.width, page.height, 1)
-                                android.graphics.Bitmap.createBitmap(maxOf(1,(page.width*scale).toInt()), maxOf(1,(page.height*scale).toInt()), android.graphics.Bitmap.Config.ARGB_8888).also {
-                                    it.eraseColor(android.graphics.Color.WHITE)
-                                    page.render(it, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(draft.file.path, options)
-                    options.inSampleSize = Integer.highestOneBit(maxOf(1,maxOf(options.outWidth, options.outHeight)/800))
-                    options.inJustDecodeBounds = false
-                    android.graphics.BitmapFactory.decodeFile(draft.file.path, options)
-                }
-            }.getOrNull()
-        }
-    }
-    bitmap?.let { Image(it.asImageBitmap(), words(R.string.preview), Modifier.fillMaxWidth().height(200.dp)) }
-}
-
-private fun shopTime(timestamp: String, marathi: Boolean): String = runCatching {
-    val pattern = if (timestamp.contains('.')) "yyyy-MM-dd'T'HH:mm:ss.SSSX" else "yyyy-MM-dd'T'HH:mm:ssX"
-    val date = requireNotNull(java.text.SimpleDateFormat(pattern, Locale.ROOT).parse(timestamp))
-    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT,
-        if (marathi) Locale.forLanguageTag("mr-IN") else Locale.forLanguageTag("en-IN")).apply {
-        timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
-    }.format(date) + " IST"
-}.getOrDefault(timestamp)
-
-private val evidenceMr = mapOf(
-    "extraction" to "बिलातील माहिती",
-    "supplier" to "पुरवठादार",
-    "duplicate" to "दुबार बिल",
-    "destination" to "बँक खाते",
-    "purchase_order" to "खरेदी आदेश",
-    "permission" to "देयकाची परवानगी",
-    "budget" to "साप्ताहिक शिल्लक",
-    "skipped" to "तपासले नाही",
-    "hold" to "तपासणी आवश्यक",
-    "block" to "थांबवले",
-    "received" to "बिल मिळाले",
-    "fields_extracted" to "बिलातील माहिती वाचली",
-    "budget_reserved" to "रक्कम राखीव ठेवली",
-    "payment_confirmed" to "देयकाची पुष्टी झाली",
-    "duplicate_invoice" to "दुबार बिल आढळले",
-    "payee_changed" to "खाते जुळले नाही",
-    "po_mismatch" to "खरेदी आदेश जुळला नाही",
-    "budget_exceeded" to "साप्ताहिक मर्यादा ओलांडली",
-    "pass" to "पडताळले",
-)
