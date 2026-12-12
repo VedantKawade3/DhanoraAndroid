@@ -266,6 +266,24 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                         }
                         if (failure != null) FailureBanner(failure)
                         DecisionCallout(bill, supplier, words, model.marathi)
+                        detail.optJSONObject("investigation")?.let { investigation ->
+                            Text(words(R.string.invoice_investigation), style = MaterialTheme.typography.titleMedium)
+                            val steps = investigation.getJSONArray("steps")
+                            for (index in 0 until steps.length()) Text(steps.getString(index), style = MaterialTheme.typography.bodySmall)
+                            investigation.getJSONArray("evidence").objects().forEach { item ->
+                                Text(item.getString("field") + " · " + item.getString("quote"), style = MaterialTheme.typography.bodySmall)
+                            }
+                            investigation.optionalString("question")?.takeIf { status == "held" }?.let { question ->
+                                Text(if (model.marathi) investigation.optionalString("questionMr") ?: question else question)
+                                if (investigation.optionalString("answerField") != null) {
+                                    var answer by rememberSaveable(id, bill.optInt("version")) { mutableStateOf("") }
+                                    OutlinedTextField(answer, { if (it.length <= 100) answer = it }, label = { Text(words(R.string.printed_answer)) })
+                                    Button(enabled = controlsEnabled && answer.isNotBlank(), onClick = { model.review("clarify", answer.trim()) }) {
+                                        Text(words(R.string.check_answer))
+                                    }
+                                }
+                            }
+                        }
                         if (status == "processing") OutlinedButton(onClick = { model.show(id) }, enabled = controlsEnabled) { Text(words(R.string.refresh)) }
                         if (reason == "payee_changed") {
                             AccountTile(words(R.string.on_bill), detail.optionalString("submittedDestination"), warning = true)

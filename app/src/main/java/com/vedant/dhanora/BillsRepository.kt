@@ -45,7 +45,7 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
         try {
             connection.requestMethod = method
             connection.connectTimeout = 10_000
-            connection.readTimeout = 25_000
+            connection.readTimeout = if (path == "/invoices" && method == "POST") 160_000 else 25_000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Authorization", "Bearer ${session.token}")
             connection.setRequestProperty("Accept", "application/json")

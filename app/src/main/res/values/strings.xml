@@ -129,4 +129,7 @@
         <item quantity="one">%1$d check was skipped</item>
         <item quantity="other">%1$d checks were skipped</item>
     </plurals>
+    <string name="invoice_investigation">Invoice investigation</string>
+    <string name="printed_answer">Printed value</string>
+    <string name="check_answer">Check answer</string>
 </resources>
