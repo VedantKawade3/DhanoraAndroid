@@ -12,6 +12,16 @@ Use JDK 25, the checked-in Gradle 9.6.0 wrapper, Android Gradle Plugin 9.5.3, Ko
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r app/build/outputs/apk/debug/app-debug.apk` or run the debug app from Android Studio.
 
+## Verify against the web backend
+
+With Node 24, JDK 25, OpenSSL and the Android SDK installed, build the sibling web checkout with `npm ci` and `npm run build`. Then run the following command from the Android root.
+
+```sh
+node scripts/verify-connected.mjs ../Dhanora
+```
+
+Set `JAVA_HOME` to the JDK. The runner starts the production web build on loopback HTTPS with a disposable shop database, token and certificate. It runs the Android JVM suite, including a Robolectric activity launch, sample receipt, offline replay and use of the Android network client against the web API. The standalone unit-test command skips the connected case when the disposable server is absent. The connected runner requires a POSIX shell and uses the repository Gradle wrapper by default.
+
 ## Local demo
 
 Open **Add bill** and select the samples in numeric order. For each selected file, tap **Submit bill**. You can also use the Android file picker with the documents under [samples](fixtures/dhanora/shared/samples/). The demo stores its own results locally and works offline. The grocery image and PDF represent the same bill. A different document can be kept as a draft until you choose to submit it in connected mode.

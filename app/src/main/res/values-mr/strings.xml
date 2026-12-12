@@ -129,4 +129,7 @@
         <item quantity="one">%1$d तपासणी केली नाही</item>
         <item quantity="other">%1$d तपासण्या केल्या नाहीत</item>
     </plurals>
+    <string name="invoice_investigation">बिलाची तपासणी</string>
+    <string name="printed_answer">बिलावरील माहिती</string>
+    <string name="check_answer">उत्तर तपासा</string>
 </resources>
