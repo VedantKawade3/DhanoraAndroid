@@ -6,6 +6,7 @@ import { createServer } from 'node:https'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 if (!process.argv[2] || !process.env.JAVA_HOME) throw new Error('Supply the web checkout path and set JAVA_HOME.')
 const web = resolve(process.argv[2])
@@ -17,6 +18,8 @@ const key = join(temp, 'loopback.key')
 const trust = join(temp, 'truststore')
 const init = join(temp, 'connected.gradle')
 const token = randomBytes(32).toString('hex')
+const liveVision = process.argv.includes('--live-vision')
+let adapter
 let app
 let server
 try {
@@ -32,9 +35,16 @@ try {
       outputs.upToDateWhen { false }
     }
   }`)
+  if (liveVision) {
+    const vision = await import(pathToFileURL(join(web, 'scripts/vision/smolvlm-adapter.mjs')))
+    adapter = await vision.listen()
+    process.env.DHANORA_VISION_MODEL = vision.model
+    process.env.DHANORA_VISION_BASE_URL = 'http://127.0.0.1:' + adapter.address().port + '/v1'
+    process.env.DHANORA_DOCUMENT_RUNTIME = 'portable'
+  }
   process.chdir(web)
   Object.assign(process.env, {
-    NODE_ENV: 'production', DHANORA_SANDBOX_TOKEN: token, DHANORA_DB: join(temp, 'ledger.sqlite'),
+    NODE_ENV: 'production', DATABASE_URL: '', VERCEL: '0', DHANORA_SANDBOX_TOKEN: token, DHANORA_DB: join(temp, 'ledger.sqlite'),
     DHANORA_EXTRACTOR: 'auto', DHANORA_DEFER_PAYMENT: '0'
   })
   app = requireWeb('next')({ dev: false, dir: web, hostname: '127.0.0.1' })
@@ -46,13 +56,16 @@ try {
   const gradle = process.env.GRADLE_BIN || 'sh'
   const args = process.env.GRADLE_BIN ? [] : [join(android, 'gradlew')]
   args.push('-I', init, ':app:testDebugUnitTest')
+  if (liveVision) args.push('--tests', '*.LiveVisionTest')
   const child = spawn(gradle, args, { cwd: android, stdio: 'inherit', env: {
-    ...process.env, DHANORA_TEST_HTTPS_ORIGIN: origin, DHANORA_TEST_TOKEN: token, DHANORA_TEST_TRUSTSTORE: trust,
+    ...process.env, DHANORA_TEST_LIVE_VISION: liveVision ? '1' : '0',
+    DHANORA_TEST_HTTPS_ORIGIN: origin, DHANORA_TEST_TOKEN: token, DHANORA_TEST_TRUSTSTORE: trust,
     DHANORA_TEST_ORDER_PDF: join(web, 'scripts/fixtures/alternate-order.pdf')
   } })
   const code = await new Promise((resolve, reject) => child.once('error', reject).once('exit', resolve))
   if (code !== 0) throw new Error('Android connected test failed.')
 } finally {
+  adapter?.close()
   if (server) await new Promise(resolve => server.close(resolve))
   if (app) await app.close()
   rmSync(temp, { recursive: true, force: true })

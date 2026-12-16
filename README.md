@@ -42,3 +42,13 @@ Use the updated web backend with HTTPS and a synthetic sandbox session. On Overv
 Ask “Which bills need review?”, follow up with “Why?” and open a related bill. Try “Can I afford ₹5,000?” or “किती शिल्लक आहे?”. The assistant only reads the current week and estimates budget headroom. Review or reject a payment in the bill itself. The conversation is held in memory and clears when the session changes. Offline sample bills remain separate.
 
 The HTTPS test runner exercises the Compose assistant, the shared assistant endpoint, investigation routing, correction recall, and duplicate protection. Only use synthetic test data.
+
+## Live vision integration test
+
+Build the matching Dhanora web branch and start the local llama.cpp server described in its **Verify live SmolVLM2 transcription** section. From the Android root, run the following with `JAVA_HOME` set to JDK 25.
+
+```sh
+node scripts/verify-connected.mjs ../Dhanora --live-vision
+```
+
+This opt-in Robolectric test uses the Android network client over loopback HTTPS. The runner starts a temporary adapter from the web checkout. The test submits a synthetic invoice and verifies the printed order reference, separate approval requirement, and zero spent or reserved funds. The regular connected suite runs without a model.
