@@ -1,5 +1,25 @@
-<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/dhanora_symbol_invoice" />
-    <item android:drawable="@drawable/dhanora_symbol_order" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <!-- Keep the named groups in the same coordinate space for the launch motion. -->
+    <group android:name="jar">
+        <path android:fillColor="#1B1A17" android:fillType="evenOdd"
+            android:pathData="M52,33 H140 Q148,33 149,42 C152,59 175,60 175,93 V149 Q175,191 133,191 H59 Q17,191 17,149 V93 C17,60 40,59 43,42 Q44,33 52,33 Z M59,49 C55,65 34,68 34,93 V149 Q34,174 59,174 H133 Q158,174 158,149 V93 C158,68 137,65 133,49 Z" />
+        <path android:fillColor="#FAA700"
+            android:pathData="M86,121 C100,134 139,134 153,121 V133 C153,153 86,153 86,133 Z M86,142 C100,155 139,155 153,142 V151 C153,172 86,172 86,151 Z" />
+        <path android:fillColor="#FAA700" android:strokeColor="#FAF9F5" android:strokeWidth="2"
+            android:pathData="M37,132 C37,111 98,111 98,132 V152 C98,172 37,172 37,152 Z" />
+        <path android:pathData="M38,134 C44,151 91,151 97,134"
+            android:strokeWidth="3" android:strokeColor="#FAF9F5" />
+    </group>
+    <group android:name="coin">
+        <path android:fillColor="#FAA700"
+            android:pathData="M86,92 C86,70 153,70 153,92 V112 C153,133 86,133 86,112 Z" />
+        <path android:pathData="M87,94 C93,113 146,113 152,94"
+            android:strokeWidth="3" android:strokeColor="#FAF9F5" />
+    </group>
+    <group android:name="lid">
+        <path android:fillColor="#FAA700"
+            android:pathData="M52,1 H140 A15,15 0,0 1,140 31 H52 A15,15 0,0 1,52 1 Z" />
+    </group>
+</vector>

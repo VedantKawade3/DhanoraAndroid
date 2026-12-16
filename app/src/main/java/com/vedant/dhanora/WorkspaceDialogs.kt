@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -121,12 +120,12 @@ internal fun UploadDialog(
     var samples by rememberSaveable { mutableStateOf(false) }
     WorkspaceModal(bottomSheet = false, busy = busy, onClose = close) { dismiss, controlsEnabled ->
         Surface(
-            Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth().animateContentSize(tween(220)),
-            shape = RoundedCornerShape(28.dp), color = Color(0xFFF7FAF8), tonalElevation = 0.dp,
+            Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f).animateContentSize(tween(220)),
+            shape = RoundedCornerShape(16.dp), color = Color.White, tonalElevation = 0.dp,
             border = BorderStroke(1.dp, Color.White)
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     AnimatedContent(
                         targetState = submitting,
                         modifier = Modifier.weight(1f),
@@ -135,22 +134,22 @@ internal fun UploadDialog(
                     ) { checking ->
                         Column {
                             Text(words(if (checking) R.string.checking else R.string.add_bill), style = MaterialTheme.typography.headlineSmall)
-                            Text(words(if (checking) R.string.checking_subtitle else R.string.types), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
+                            if (checking) Text(words(R.string.checking_subtitle), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     CloseButton(words, controlsEnabled, dismiss)
                 }
                 if (failure != null) FailureBanner(failure)
                 if (draft == null) {
-                    val shape = RoundedCornerShape(22.dp)
+                    val shape = RoundedCornerShape(10.dp)
                     Column(
-                        Modifier.fillMaxWidth().clip(shape).background(Jade.copy(alpha = .035f))
+                        Modifier.fillMaxWidth().clip(shape).background(Mist)
                             .border(1.dp, Jade.copy(alpha = .3f), shape)
                             .clickable(enabled = controlsEnabled, role = Role.Button, onClick = choose).heightIn(min = 180.dp).padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                     ) {
-                        Box(Modifier.size(48.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).background(Leaf, CircleShape), contentAlignment = Alignment.Center) {
                             WebIcon(R.drawable.nav_upload, Jade)
                         }
                         Text(words(R.string.choose), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
@@ -178,22 +177,24 @@ internal fun UploadDialog(
                 }
                 if (!submitting) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = controlsEnabled, onClick = takePhoto) { Text(words(R.string.camera)) }
+                        OutlinedButton(enabled = controlsEnabled, onClick = takePhoto, shape = RoundedCornerShape(10.dp)) { Text(words(R.string.camera)) }
                         if (!connected) TextButton(enabled = controlsEnabled, onClick = { samples = !samples }) { Text(words(R.string.samples)) }
                     }
                     AnimatedVisibility(samples && !connected) {
                         Column {
                             Text(words(R.string.local_order), style = MaterialTheme.typography.bodySmall)
                             listOf("01-grocery.jpg", "02-dairy.pdf", "03-duplicate.pdf", "04-changed-payee.pdf", "05-amount-difference.pdf", "06-budget.pdf").forEach { file ->
-                                TextButton(enabled = controlsEnabled, onClick = { sample("samples/$file") }) { Text(file) }
+                                TextButton(enabled = controlsEnabled, onClick = { samples = false; sample("samples/$file") }) { Text(file) }
                             }
                         }
                     }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        OutlinedButton(enabled = controlsEnabled, onClick = dismiss) { Text(words(R.string.cancel)) }
-                        Button(enabled = draft != null && controlsEnabled, onClick = submit) {
-                            WebIcon(R.drawable.nav_upload, Color.White, 16)
-                            Text(words(R.string.submit), modifier = Modifier.padding(start = 6.dp))
+                    if (draft != null) {
+                        Button(
+                            enabled = controlsEnabled, onClick = submit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Ink), shape = RoundedCornerShape(10.dp)
+                        ) {
+                            WebIcon(R.drawable.nav_upload, Color.White, 17)
+                            Text(words(R.string.submit), modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                     HorizontalDivider(color = Hairline)
@@ -243,22 +244,31 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
 
     WorkspaceModal(bottomSheet = true, busy = busy, onClose = model::closeDetail) { dismiss, controlsEnabled ->
         Box(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
-            Box(Modifier.matchParentSize().clickable(enabled = controlsEnabled, onClickLabel = words(R.string.cancel), onClick = dismiss))
-            Surface(Modifier.align(Alignment.BottomCenter).padding(top = 32.dp).widthIn(max = 556.dp).fillMaxWidth().fillMaxHeight(),
-                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), color = Color(0xFFF1F5F2),
-                border = BorderStroke(1.dp, Color.White)
-            ) {
+            Surface(Modifier.fillMaxSize(), color = Mist) {
                 Column {
-                    Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).widthIn(min = 40.dp).height(4.dp).background(Ink.copy(alpha = .18f), CircleShape))
+                    Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = controlsEnabled, onClick = dismiss) {
+                            WebIcon(R.drawable.nav_back, Ink, 18)
+                            Text(words(R.string.short_bills), Modifier.padding(start = 6.dp), color = Ink)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BrandMark(Modifier.size(29.dp))
+                            Text("Dhanora", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    HorizontalDivider(color = Hairline)
                     Column(
-                        Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 14.dp),
+                        Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 20.dp)
+                            .background(Color.White, RoundedCornerShape(12.dp))
+                            .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 19.dp, vertical = 23.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatusChip(status, words(statusResource(status)))
                             Text(bill.optionalString("invoiceNumber")?.let { words(R.string.bill_reference, it) } ?: id.take(8),
                                 style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(1f))
-                            CloseButton(words, controlsEnabled, dismiss)
                         }
                         Column {
                             Text(supplier, style = MaterialTheme.typography.headlineSmall)
@@ -266,6 +276,12 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                         }
                         if (failure != null) FailureBanner(failure)
                         DecisionCallout(bill, supplier, words, model.marathi)
+                        detail.optJSONArray("agents")?.let { agents ->
+                            Text(if (model.marathi) "एजंट तपासणी" else "Agent checks", style = MaterialTheme.typography.titleMedium)
+                            agents.objects().forEach { item ->
+                                Text(item.getString("agent")+" · "+item.getString("message"), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         detail.optJSONObject("investigation")?.let { investigation ->
                             Text(words(R.string.invoice_investigation), style = MaterialTheme.typography.titleMedium)
                             val steps = investigation.getJSONArray("steps")
@@ -485,7 +501,7 @@ private fun ReviewFooter(
     words: Wording, supplier: String, amount: Long?, note: String, changeNote: (String) -> Unit,
     action: String?, choose: (String?) -> Unit, busy: Boolean, canApprove: Boolean, review: (String, String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFFF7FAF8)).animateContentSize(tween(200))) {
+    Column(Modifier.fillMaxWidth().background(Color.White).animateContentSize(tween(200))) {
         HorizontalDivider(color = Hairline)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (action == null) {

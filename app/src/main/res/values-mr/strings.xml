@@ -18,7 +18,7 @@
     <string name="local_unknown">बिल जतन झाले. स्थानिक प्रात्यक्षिकात पडताळणीसाठी नमुना बिल निवडा.</string>
     <string name="empty">या आठवड्यात पुरवठादारांची बिले नाहीत.</string>
     <string name="sandbox_only">चाचणी: खरे पैसे पाठवले जात नाहीत</string>
-    <string name="remaining">या आठवड्यात अजून देता येतील</string>
+    <string name="remaining">या आठवड्यात शिल्लक</string>
     <string name="budget_paid">%2$s पैकी %1$s दिले</string>
     <string name="reserved">राखीव रक्कम %1$s</string>
     <string name="suppliers">पुरवठादार</string>
@@ -61,11 +61,11 @@
     <string name="file_error">वैध PDF, JPEG किंवा PNG फाइल निवडा.</string>
     <string name="file_too_large">१० MiB पर्यंत फाइल निवडा.</string>
     <string name="stale_review">बिल बदलले आहे. अद्ययावत तपशील तपासा.</string>
-    <string name="home">मुख्यपृष्ठ</string>
+    <string name="home">आढावा</string>
     <string name="settings">सेटिंग्ज</string>
     <string name="recent">अलीकडील व्यवहार</string>
     <string name="search_bill">पुरवठादार किंवा बिल क्रमांक शोधा</string>
-    <string name="all">सर्व</string>
+    <string name="all">सर्व बिले</string>
     <string name="eligible">बिल पाठवल्यावर पडताळणी सुरू होते. पात्र बिलाचे चाचणी देयक आपोआप होऊ शकते.</string>
     <string name="keep">तपासणीसाठी थांबवा</string>
     <string name="no_payment">पैसे पाठवलेले नाहीत</string>
@@ -83,7 +83,6 @@
     <string name="review_queue">तपासणीची बिले</string>
     <string name="weekly_budget">साप्ताहिक मर्यादा</string>
     <string name="more">आणखी बिले पहा</string>
-    <string name="percent_used">साप्ताहिक मर्यादेच्या %1$d%% रक्कम दिली</string>
     <string name="cancel">रद्द करा</string>
     <string name="sign_out">चाचणी सत्रातून बाहेर पडा</string>
     <string name="save_original">मूळ बिल जतन करा</string>
@@ -132,4 +131,23 @@
     <string name="invoice_investigation">बिलाची तपासणी</string>
     <string name="printed_answer">बिलावरील माहिती</string>
     <string name="check_answer">उत्तर तपासा</string>
+    <string name="add_short">बिल जोडा</string>
+    <string name="budget_short">बजेट</string>
+    <string name="percent_used">%1$d%% वापरले</string>
+    <string name="sort_bills">बिलांचा क्रम</string>
+    <string name="sort_priority">आधी तपासणी</string>
+    <string name="sort_recent">नवीन प्रथम</string>
+    <string name="sort_amount">मोठी रक्कम प्रथम</string>
+    <string name="meter_paid">%1$s दिले</string>
+    <string name="meter_limit">%1$s मर्यादा</string>
+    <string name="limit_label">साप्ताहिक मर्यादा</string>
+    <string name="sandbox_footer">चाचणी: खरे पैसे जात नाहीत</string>
+    <string name="account_menu">दुकानाचा मेनू</string>
+    <string name="filter_review">तपासणी</string>
+    <string name="filter_paid">दिले</string>
+    <string name="first_bill">पहिले बिल जोडा</string>
+    <string name="empty_demo">धनोरा बिल कसे तपासते ते पाहण्यासाठी नमुना निवडा.</string>
+    <string name="empty_shop">पुरवठादार, रक्कम आणि बजेट तपासण्यासाठी बिल अपलोड करा.</string>
+    <string name="reset_filters">सर्व बिले दाखवा</string>
+    <string name="close_search">शोध बंद करा</string>
 </resources>
