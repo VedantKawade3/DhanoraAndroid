@@ -33,3 +33,22 @@ The baseline is two paid, two held and two blocked bills, with ₹32,500 paid an
 In **Connection**, enter the web server's HTTPS origin or full `/api/v1` URL, plus a privately provisioned sandbox bearer token. The server must be reachable from the device and allow bearer authentication at that URL. The token is held in memory for the current app session, so reopen a session after a process restart. Local demo and connected drafts are stored separately, and a failed upload keeps its original request key. Use **Refresh** after returning to a connected session to see changes made in the web workspace.
 
 Start the backend with the before-uploads seed, use the same shop on both devices and compare the server-generated bill IDs, audit events and budget. Use a provider test or the built-in simulator. This app does not send real money.
+
+
+## Ask Dhanora
+
+Use the updated web backend with HTTPS and a synthetic sandbox session. On Overview or Budget tap **Ask Dhanora**. In offline demo mode this opens connection settings. Enter the backend origin and sandbox token, connect and return to Overview. The connected app shares the web ledger, document inference, risk checks, cash-flow projections and supplier-specific correction memory. The phone needs no model credentials.
+
+Ask “Which bills need review?”, follow up with “Why?” and open a related bill. Try “Can I afford ₹5,000?” or “किती शिल्लक आहे?”. The assistant only reads the current week and estimates budget headroom. Review or reject a payment in the bill itself. The conversation is held in memory and clears when the session changes. Offline sample bills remain separate.
+
+The HTTPS test runner exercises the Compose assistant, the shared assistant endpoint, investigation routing, correction recall, and duplicate protection. Only use synthetic test data.
+
+## Live vision integration test
+
+Build the matching Dhanora web branch and start the local llama.cpp server described in its **Verify live SmolVLM2 transcription** section. From the Android root, run the following with `JAVA_HOME` set to JDK 25.
+
+```sh
+node scripts/verify-connected.mjs ../Dhanora --live-vision
+```
+
+This opt-in Robolectric test uses the Android network client over loopback HTTPS. The runner starts a temporary adapter from the web checkout. The test submits a synthetic invoice and verifies the printed order reference, separate approval requirement, and zero spent or reserved funds. The regular connected suite runs without a model.

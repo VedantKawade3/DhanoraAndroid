@@ -69,6 +69,12 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
         }
     }
 
+    fun ask(message: String, language: String, context: JSONArray = JSONArray()) =
+        request("/assistant", "POST", type = "application/json") {
+            val body = JSONObject().put("message", message).put("language", language).put("context", context)
+            it.write(body.toString().toByteArray(Charsets.UTF_8))
+        }
+
     override fun dashboard(): Dashboard {
         val budget = request("/budget")
         val suppliers = request("/suppliers").getJSONArray("items").objects()
