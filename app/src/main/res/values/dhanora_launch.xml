@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="dhanora_launch_paper">#FAF8F1</color>
+    <color name="dhanora_launch_paper">#FAF9F5</color>
 
     <style name="Theme.Dhanora.Launch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/dhanora_launch_paper</item>

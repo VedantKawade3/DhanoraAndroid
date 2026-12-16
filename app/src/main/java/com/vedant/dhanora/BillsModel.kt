@@ -24,6 +24,7 @@ internal data class Screen(
     val draft: Draft? = null,
     val connected: Boolean = false,
     val busy: Boolean = false,
+    val conversation: List<AssistantTurn> = emptyList(),
     val failure: Failure? = null
 )
 
@@ -112,6 +113,17 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
                 screen = previous.copy(busy = false, failure = Failure(networkFailure))
             }
         }
+    }
+
+    fun ask(message: String) = launch { previous ->
+        val client = ConnectedBills(session ?: return@launch previous)
+        val context = previous.conversation.lastOrNull()?.reply?.getJSONArray("context") ?: org.json.JSONArray()
+        val language = if (marathi) "mr" else "en"
+        val reply = withContext(Dispatchers.IO) { client.ask(message, language, context) }
+        reply.getString("answer")
+        reply.getJSONArray("bills").objects()
+        reply.getJSONArray("context")
+        previous.copy(conversation = previous.conversation.takeLast(11) + AssistantTurn(message, reply), failure = null)
     }
 
     fun refresh() = launch { previous ->

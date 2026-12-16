@@ -4,7 +4,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,14 +24,48 @@ class OwnerWorkspaceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun assistantOpensAndReadsTheConnectedBudget() {
+        val url = System.getenv("DHANORA_TEST_HTTPS_ORIGIN").orEmpty()
+        org.junit.Assume.assumeTrue(url.isNotEmpty())
+        require(java.net.URI(url).host in setOf("localhost", "127.0.0.1"))
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Ask Dhanora").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle {
+            val model = androidx.lifecycle.ViewModelProvider(compose.activity)[BillsModel::class.java]
+            model.connect(url, requireNotNull(System.getenv("DHANORA_TEST_TOKEN")))
+        }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Budget & bills").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Ask Dhanora").performClick()
+        compose.onNodeWithText("What’s left?").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15000) {
+            compose.onAllNodesWithText("Available ₹", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Close").performClick()
+    }
+
+    @Test
     fun ownerCanLaunchChooseASampleAndReadItsPaymentReceipt() {
         compose.waitUntil(15000) {
-            compose.onAllNodesWithText("Needs your decision").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Supplier bills").fetchSemanticsNodes().isNotEmpty()
         }
+        val filterLabels = listOf("All bills", "Needs review", "Blocked", "Paid")
+        val filterBounds = filterLabels.map { label ->
+            compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        }
+        filterBounds.zipWithNext().forEach { (first, second) ->
+            org.junit.Assert.assertTrue("Filters must fit on one row", first.right <= second.left && first.bottom > second.top)
+        }
+        compose.onNodeWithText("Budget", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Paid this week").assertExists()
+        compose.onNodeWithText("Bills", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Sort bills").performClick()
+        compose.onNodeWithText("Highest amount first").performClick()
         compose.onNodeWithContentDescription("Upload bill").performClick()
         compose.onNodeWithText("Demo samples").performClick()
         compose.onNodeWithText("01-grocery.jpg").performClick()
-        compose.onNodeWithText("Submit bill").performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasText("Submit bill") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Submit bill").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(15000) {
             compose.onAllNodesWithText("Sandbox receipt", ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
         }

@@ -20,6 +20,18 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +41,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,7 +65,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
@@ -67,9 +77,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -77,7 +87,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
@@ -133,7 +147,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal class Wording(context: Context, marathi: Boolean) {
+internal class Wording(context: Context, val marathi: Boolean) {
     private val local = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
         setLocale(if (marathi) Locale.forLanguageTag("mr-IN") else Locale.ENGLISH)
     })
@@ -184,20 +198,32 @@ private fun failureText(failure: Failure, words: Wording): String = when (failur
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+// Keep the sandbox footer above the dock when the ledger is shorter than the screen.
+private object WorkspaceArrangement : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        with(Arrangement.Top) { arrange(totalSize, sizes, outPositions) }
+        if (sizes.isNotEmpty()) outPositions[sizes.lastIndex] = totalSize - sizes.last()
+    }
+}
+
 @Composable
 private fun Workspace(model: BillsModel) {
     val screen = model.screen
+    val compact = LocalWindowInfo.current.containerDpSize.width <= 380.dp
     val context = LocalContext.current
     val words = remember(context, model.marathi) { Wording(context, model.marathi) }
     var page by rememberSaveable { mutableStateOf("home") }
+    var assistant by rememberSaveable { mutableStateOf(false) }
     var capture by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf("") }
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraError by rememberSaveable { mutableStateOf(false) }
     var submitting by rememberSaveable { mutableStateOf(false) }
 
     fun navigate(destination: String) {
+        sort = if (destination == "home") 0 else 1
         page = destination
         query = ""
         filter = ""
@@ -229,9 +255,7 @@ private fun Workspace(model: BillsModel) {
     val mode = words(if (screen.connected) R.string.shop_sandbox else R.string.local)
     val failure = screen.failure?.let { failureText(it, words) }
 
-    Box(Modifier.fillMaxSize().background(Mist).background(Brush.radialGradient(
-        listOf(Jade.copy(alpha = .07f), Color.Transparent), center = Offset.Zero, radius = 720f
-    ))) {
+    Box(Modifier.fillMaxSize().background(Mist)) {
         AnimatedContent(
             targetState = page,
             transitionSpec = {
@@ -250,23 +274,46 @@ private fun Workspace(model: BillsModel) {
             })
             LazyColumn(
                 state = rememberLazyListState(),
-                modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 134.dp)
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
+                verticalArrangement = WorkspaceArrangement,
+                contentPadding = PaddingValues(bottom = 100.dp)
             ) {
                 item {
-                    Column(Modifier.padding(bottom = 22.dp)) {
-                        ShopHeader(mode, model.marathi, model::language)
-                        Spacer(Modifier.height(16.dp))
-                        Text(title, style = MaterialTheme.typography.headlineLarge)
-                        if (destination == "home" || destination == "budget") {
-                            screen.dashboard?.budget?.let { value ->
-                                val period = budgetPeriod(value.optString("weekStart"), value.optString("weekEndExclusive"), model.marathi)
-                                Text(period, color = SecondaryInk, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    Column {
+                        Row(Modifier.fillMaxWidth().background(Color.White).heightIn(min = 64.dp).padding(horizontal = if (compact) 12.dp else 18.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            BrandMark(Modifier.size(34.dp))
+                            Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 4.dp),
+                                fontSize = if (compact) 20.sp else 23.sp, letterSpacing = (-1.4).sp, fontWeight = FontWeight.Bold)
+                            LanguageSwitch(model.marathi, model::language)
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                val rotation by animateFloatAsState(if (menu) 180f else 0f, tween(180), label = "Shop menu")
+                                Row(Modifier.semantics { contentDescription = words(R.string.account_menu) }
+                                    .clickable(role = Role.Button) { menu = true }.heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.size(31.dp).background(Color(0xFFEDEAE2), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                                        Text("PK", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Icon(painterResource(R.drawable.nav_chevron_down), null,
+                                        Modifier.size(16.dp).graphicsLayer { rotationZ = rotation }, tint = Ink)
+                                }
+                                androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Text("Patil Kirana", fontWeight = FontWeight.SemiBold)
+                                        Text(mode, style = MaterialTheme.typography.bodySmall, color = Muted)
+                                    }
+                                    HorizontalDivider(color = Hairline)
+                                    listOf("review" to R.string.review_queue, "settings" to R.string.settings).forEach { (route, label) ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text(if (route == "review") "${words(label)} (${held.size})" else words(label)) },
+                                            leadingIcon = { WebIcon(if (route == "review") R.drawable.nav_bills else R.drawable.nav_settings, size = 18) },
+                                            onClick = { menu = false; navigate(route) })
+                                    }
+                                }
                             }
                         }
-                        if (destination == "review") Text(words(R.string.review_blurb), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
-                        if (destination != "settings") Text(words(R.string.sandbox_only), color = Muted, style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(top = 8.dp))
+                        if (destination == "settings") Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineLarge)
                         AnimatedVisibility(screen.busy && !capture && screen.detail == null) {
                             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                         }
@@ -284,17 +331,17 @@ private fun Workspace(model: BillsModel) {
                         }
                     }
                     "suppliers" -> item {
-                        WorkspaceSurface {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
+                        Box {
+                            Column(Modifier.padding(horizontal = 18.dp, vertical = 21.dp)) {
                                 Text(words(R.string.suppliers), style = MaterialTheme.typography.headlineSmall)
                                 screen.dashboard?.suppliers.orEmpty().sortedBy { it.optString("name") }.forEach { supplier ->
-                                    HorizontalDivider(Modifier.padding(top = 8.dp), color = Hairline)
+                                    HorizontalDivider(color = Hairline)
                                     val name = supplier.getString("name")
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Avatar(name)
+                                        SupplierSymbol(supplier.optString("id"))
                                         Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                        if (supplier.optBoolean("verified")) WebIcon(R.drawable.nav_shield, Jade, 16)
+                                        if (supplier.optBoolean("verified")) WebIcon(R.drawable.nav_shield, Green, 16)
                                         Text(supplier.optString("maskedDestination"), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -304,29 +351,32 @@ private fun Workspace(model: BillsModel) {
                     else -> {
                         if (destination == "home" || destination == "budget") item {
                             screen.dashboard?.budget?.let { value ->
-                                Box(Modifier.padding(bottom = 18.dp)) { BudgetCard(value, words) }
+                                BudgetCard(value, words)
+                                HorizontalDivider(color = Hairline)
+                            }
+                        }
+                        if (destination == "home" || destination == "budget") item {
+                            AskEntry(model.marathi, screen.connected) {
+                                if (screen.connected) assistant = true else navigate("settings")
                             }
                         }
                         if (destination == "budget") item {
                             screen.dashboard?.budget?.let { value ->
-                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Column(Modifier.padding(horizontal = 18.dp, vertical = 21.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Text(words(R.string.weekly_budget), style = MaterialTheme.typography.headlineSmall)
                                     listOf(R.string.spent_week to "spentPaise", R.string.reserved_label to "reservedPaise",
-                                        R.string.weekly_budget to "limitPaise").forEach { (label, id) ->
-                                        WorkspaceSurface(Modifier.fillMaxWidth(), radius = 22) {
-                                            Column(Modifier.padding(20.dp)) {
+                                        R.string.limit_label to "limitPaise").forEach { (label, id) ->
+                                        WorkspaceSurface(Modifier.fillMaxWidth(), radius = 12) {
+                                            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text(words(label), color = SecondaryInk)
-                                                Money(value.getLong(id), 40)
+                                                Money(value.getLong(id), 32)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                        if (destination == "home") item {
-                            Box(Modifier.padding(bottom = 18.dp)) {
-                                NeedsDecision(held, words, screen.busy, { navigate("review") }, model::show)
-                            }
-                        }
+
                         if (destination != "budget") {
                             val source = when (destination) {
                                 "review" -> held
@@ -339,26 +389,34 @@ private fun Workspace(model: BillsModel) {
                                         .joinToString(" ").contains(query.trim(), ignoreCase = true)
                             }
                             billsPanel(
-                                words(if (destination == "home") R.string.recent else if (destination == "review") R.string.review_queue else R.string.bills),
-                                bills, visible, words, query, { query = it }, filter, { filter = it }, destination == "review",
-                                screen.busy, screen.dashboard?.nextCursor != null, model::loadMore, model::refresh, model::show
+                                words(if (destination == "review") R.string.review_queue else R.string.bills),
+                                bills, when (sort) { 0 -> visible.sortedByDescending { it.optString("status") == "held" }; 2 -> visible.sortedByDescending { it.optLong("amountPaise") }; else -> visible }, words, query, { query = it }, filter, { filter = it }, destination == "review",
+                                { sort = it }, screen.busy, screen.dashboard?.nextCursor != null, model::loadMore, model::refresh, model::show,
+                                localDemo = !screen.connected, hasDraft = screen.draft != null, addBill = { capture = true }
                             )
-                            if (destination == "home") item {
-                                TextButton(onClick = { navigate("budget") }) { Text(words(R.string.weekly_budget)) }
-                            }
+
                         }
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        WebIcon(R.drawable.nav_shield, Muted, 14)
+                        Text(words(R.string.sandbox_footer), style = MaterialTheme.typography.labelMedium, color = Muted)
                     }
                 }
             }
         }
         Box(Modifier.align(Alignment.BottomCenter)) {
             WorkspaceDock(
-                when (page) { "review" -> "bills"; "budget" -> "home"; else -> page },
+                when (page) { "review" -> "bills"; else -> page },
                 words, screen.busy, ::navigate
             ) { capture = true }
         }
     }
 
+    if (assistant && screen.connected && screen.detail == null) {
+        ShopAssistant(model, failure) { assistant = false }
+    }
     if (capture && screen.detail == null) {
         UploadDialog(screen.draft, words, screen.connected, screen.busy, submitting,
             if (cameraError) words(R.string.camera_unavailable) else failure,
@@ -408,37 +466,88 @@ internal fun openDocument(context: Context, file: File, type: String) {
         .setDataAndType(uri, type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
 }
 
-@Composable
-private fun NeedsDecision(held: List<JSONObject>, words: Wording, busy: Boolean, queue: () -> Unit, open: (String) -> Unit) {
-    WorkspaceSurface(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(words(R.string.needs_decision), style = MaterialTheme.typography.titleMedium)
-                Text(held.size.toString(), style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.background(Hairline, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
-                Spacer(Modifier.weight(1f))
-                if (held.isNotEmpty()) TextButton(onClick = queue, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text(words(R.string.open_queue))
-                }
-            }
-            if (held.isEmpty()) Text(words(R.string.nothing_held), style = MaterialTheme.typography.bodyMedium, color = SecondaryInk, modifier = Modifier.padding(vertical = 10.dp))
-            held.take(3).forEach { bill ->
-                val shape = RoundedCornerShape(18.dp)
-                Surface(
-                    onClick = { open(bill.getString("id")) }, enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(), color = Color.White.copy(alpha = .74f), shape = shape,
-                    border = BorderStroke(1.dp, Ink.copy(alpha = .05f))
+private fun LazyListScope.billsPanel(
+    title: String, all: List<JSONObject>, bills: List<JSONObject>, words: Wording,
+    query: String, search: (String) -> Unit, filter: String, changeFilter: (String) -> Unit, heldOnly: Boolean,
+    changeSort: (Int) -> Unit, busy: Boolean, hasMore: Boolean, more: () -> Unit, refresh: () -> Unit, open: (String) -> Unit,
+    localDemo: Boolean, hasDraft: Boolean, addBill: () -> Unit
+) {
+    item {
+        val narrow = LocalWindowInfo.current.containerDpSize.width <= 380.dp
+        Column(Modifier.fillMaxWidth().padding(start = if (narrow) 12.dp else 18.dp, end = if (narrow) 12.dp else 18.dp, top = 21.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            var searching by rememberSaveable { mutableStateOf(query.isNotBlank()) }
+            var sorting by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontSize = if (narrow) 24.sp else 29.sp)
+                LedgerTool(
+                    if (searching) R.drawable.nav_close else R.drawable.nav_search,
+                    words(if (searching) R.string.close_search else R.string.search_bill)
                 ) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(34.dp).border(1.dp, Amber.copy(alpha = .22f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                            WebIcon(R.drawable.nav_pause, Amber, 17)
+                    searching = !searching
+                    if (!searching) search("")
+                }
+                Box {
+                    LedgerTool(R.drawable.ledger_listfilter, words(R.string.sort_bills)) { sorting = true }
+                    androidx.compose.material3.DropdownMenu(sorting, { sorting = false }) {
+                        listOf(R.string.sort_priority, R.string.sort_recent, R.string.sort_amount).forEachIndexed { index, label ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(words(label)) }, onClick = { changeSort(index); sorting = false })
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(bill.optionalString("supplierName") ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
-                            Text(trailCaption(bill, words, queue = true), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
-                            CheckTrail(invoiceTrail(bill), Modifier.padding(top = 18.dp, bottom = 3.dp).widthIn(max = 124.dp))
+                    }
+                }
+                LedgerTool(R.drawable.nav_refresh, words(R.string.refresh), !busy, refresh)
+            }
+            AnimatedVisibility(visible = searching) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                OutlinedTextField(
+                    query, search, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).focusRequester(focus),
+                    singleLine = true, placeholder = { Text(words(R.string.search_bill), style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { WebIcon(R.drawable.nav_search, size = 17) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { search("") }) {
+                            Icon(painterResource(R.drawable.nav_close), words(R.string.clear_search))
                         }
-                        Money(bill.optionalLong("amountPaise"))
+                    }, shape = RoundedCornerShape(10.dp), colors = glassFieldColors()
+                )
+            }
+            if (heldOnly) {
+                Text(words(R.string.review_blurb), Modifier.padding(vertical = 10.dp), color = Muted)
+            } else {
+                BillFilters(words, all, filter, narrow, changeFilter)
+            }
+        }
+    }
+    itemsIndexed(bills, key = { _, bill -> bill.getString("id") }) { index, bill ->
+        Column(Modifier.animateItem().fillMaxWidth().padding(horizontal = if (LocalWindowInfo.current.containerDpSize.width <= 380.dp) 12.dp else 18.dp)) {
+            if (index > 0 || heldOnly) HorizontalDivider(color = Hairline)
+            BillRow(bill, words, busy) { open(bill.getString("id")) }
+        }
+    }
+    if (hasMore || bills.isEmpty()) item {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (hasMore) 8.dp else 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when {
+                hasMore -> TextButton(onClick = more, enabled = !busy) { Text(words(R.string.more)) }
+                busy -> Unit
+                heldOnly && query.isBlank() -> Text(words(R.string.nothing_held), color = Muted)
+                query.isNotBlank() || filter.isNotEmpty() -> {
+                    Text(words(R.string.no_matches), color = Muted)
+                    TextButton(onClick = { search(""); changeFilter("") }) {
+                        Text(words(if (heldOnly) R.string.clear_search else R.string.reset_filters))
+                    }
+                }
+                else -> {
+                    if (!hasDraft) {
+                        Text(words(if (localDemo) R.string.empty_demo else R.string.empty_shop),
+                            style = MaterialTheme.typography.bodyMedium, color = Muted, textAlign = TextAlign.Center)
+                    }
+                    Button(onClick = addBill, shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Ink)) {
+                        WebIcon(R.drawable.nav_plus, Color.White, 18)
+                        Text(words(if (hasDraft) R.string.open_draft else R.string.first_bill), Modifier.padding(start = 6.dp))
                     }
                 }
             }
@@ -446,80 +555,71 @@ private fun NeedsDecision(held: List<JSONObject>, words: Wording, busy: Boolean,
     }
 }
 
-private fun LazyListScope.billsPanel(
-    title: String, all: List<JSONObject>, bills: List<JSONObject>, words: Wording,
-    query: String, search: (String) -> Unit, filter: String, changeFilter: (String) -> Unit, heldOnly: Boolean,
-    busy: Boolean, hasMore: Boolean, more: () -> Unit, refresh: () -> Unit, open: (String) -> Unit
+@Composable
+private fun BillFilters(
+    words: Wording, bills: List<JSONObject>, selected: String, narrow: Boolean, select: (String) -> Unit
 ) {
-    item {
-        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        Column(Modifier.fillMaxWidth().background(Glass, shape)
-            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            OutlinedTextField(query, search, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(words(R.string.search_bill), style = MaterialTheme.typography.bodySmall) },
-                leadingIcon = { WebIcon(R.drawable.nav_search, size = 17) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { search("") }) {
-                        Icon(painterResource(R.drawable.nav_close), words(R.string.clear_search))
+    val filters = listOf(
+        "" to R.string.all, "held" to R.string.filter_review,
+        "blocked" to R.string.blocked, "paid" to R.string.filter_paid
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Hairline)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            filters.forEach { (id, label) ->
+                val active = selected == id
+                val underline by animateFloatAsState(if (active) 1f else 0f, tween(180), label = "Filter underline")
+                val badge by animateColorAsState(if (active) Leaf else Color(0xFFEBE9E2), tween(180), label = "Filter count")
+                Row(
+                    Modifier.selectable(active, role = Role.Tab, onClick = { select(id) })
+                        .heightIn(min = 49.dp).drawBehind {
+                            val y = size.height - 1.dp.toPx()
+                            val inset = size.width * (1f - underline) / 2
+                            drawLine(Ink, Offset(inset, y), Offset(size.width - inset, y), 2.dp.toPx())
+                        }.padding(horizontal = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (narrow) 3.dp else 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(words(label), fontSize = if (narrow) 12.sp else 13.sp, color = if (active) Ink else Muted,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                    if (id.isEmpty() || id == "held") {
+                        val count = if (id.isEmpty()) bills.size else bills.count { it.optString("status") == id }
+                        Text(count.toString(), Modifier.background(badge, RoundedCornerShape(5.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall)
                     }
-                }, shape = RoundedCornerShape(14.dp), colors = glassFieldColors())
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (!heldOnly) {
-                    Row(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Ink.copy(alpha = .06f)).padding(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        listOf("" to R.string.all, "paid" to R.string.paid, "held" to R.string.held, "blocked" to R.string.blocked).forEach { (value, label) ->
-                            val active = value == filter
-                            val count = if (value.isEmpty()) all.size else all.count { it.optString("status") == value || value == "blocked" && it.optString("status") == "rejected" }
-                            val selection by animateColorAsState(if (active) Color.White else Color.Transparent, tween(180), label = "Bill filter")
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(selection)
-                                .selectable(active, role = Role.Tab, onClick = { changeFilter(value) }).heightIn(min = 44.dp).padding(horizontal = 2.dp, vertical = 4.dp),
-                                contentAlignment = Alignment.Center) {
-                                Text("${words(label)} $count", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                            }
-                        }
-                    }
-                } else Spacer(Modifier.weight(1f))
-                IconButton(onClick = refresh, enabled = !busy) { Icon(painterResource(R.drawable.nav_refresh), words(R.string.refresh)) }
+                }
             }
         }
     }
-    itemsIndexed(bills, key = { _, bill -> bill.getString("id") }) { index, bill ->
-        val shape = if (index == bills.lastIndex && !hasMore) RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-            else androidx.compose.ui.graphics.RectangleShape
-        Column(Modifier.animateItem().fillMaxWidth().background(Glass, shape).padding(horizontal = 14.dp)) {
-            HorizontalDivider(color = Hairline)
-            BillRow(bill, words, busy) { open(bill.getString("id")) }
-        }
-    }
-    if (hasMore || bills.isEmpty()) item {
-        Box(Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).padding(8.dp),
-            contentAlignment = Alignment.Center) {
-            if (hasMore) TextButton(onClick = more, enabled = !busy) { Text(words(R.string.more)) }
-            else if (!busy) Text(words(if (heldOnly && query.isBlank()) R.string.nothing_held else R.string.no_matches),
-                color = SecondaryInk, modifier = Modifier.padding(12.dp))
-        }
+}
+
+@Composable
+private fun LedgerTool(icon: Int, label: String, enabled: Boolean = true, click: () -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
+    Box(Modifier.size(if (LocalWindowInfo.current.containerDpSize.width <= 380.dp) 38.dp else 42.dp)
+        .clip(shape).background(Color.White).border(1.dp, Hairline, shape).clickable(enabled, role = Role.Button, onClick = click),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = if (enabled) Ink else Muted)
     }
 }
 
 @Composable
 private fun BillRow(bill: JSONObject, words: Wording, busy: Boolean, open: () -> Unit) {
     val status = bill.optString("status")
-    Row(Modifier.fillMaxWidth().clickable(enabled = !busy, onClick = open).padding(horizontal = 6.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = !busy, onClick = open).heightIn(min = 69.dp).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
         val name = bill.optionalString("supplierName")
-        Avatar(name)
+        if (LocalWindowInfo.current.containerDpSize.width > 380.dp) SupplierSymbol(bill.optString("supplierId"))
         Column(Modifier.weight(1f)) {
             Text(name ?: words(R.string.unknown), fontWeight = FontWeight.SemiBold)
-            Text(bill.optionalString("invoiceNumber") ?: bill.getString("id").take(8), style = MaterialTheme.typography.labelMedium, color = Muted)
-            Spacer(Modifier.height(6.dp))
-            CheckTrail(invoiceTrail(bill))
-            Text(trailCaption(bill, words), style = MaterialTheme.typography.labelMedium, color = SecondaryInk, modifier = Modifier.padding(top = 4.dp))
+            val reference = bill.optionalString("invoiceNumber") ?: bill.getString("id").take(8)
+            Text("$reference · ${trailCaption(bill, words)}", style = MaterialTheme.typography.labelMedium, color = Muted)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Money(bill.optionalLong("amountPaise"))
+            Money(bill.optionalLong("amountPaise"), 15)
             StatusChip(status, words(statusResource(status)))
         }
     }
