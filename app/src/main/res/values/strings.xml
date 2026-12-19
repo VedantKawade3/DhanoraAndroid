@@ -11,7 +11,7 @@
     <string name="choose">Choose document</string>
     <string name="camera">Take photo</string>
     <string name="camera_unavailable">Camera unavailable. Choose a saved document.</string>
-    <string name="types">Choose an image or PDF up to 10 MiB.</string>
+    <string name="types">Choose an image or PDF up to 4 MB.</string>
     <string name="submit">Submit bill</string>
     <string name="samples">Demo samples</string>
     <string name="local_order">Submit the samples in their numbered order.</string>
@@ -59,7 +59,7 @@
     <string name="endpoint_error">Enter a valid HTTPS sandbox address.</string>
     <string name="session_error">Open a valid sandbox session and retry.</string>
     <string name="file_error">Choose a valid PDF, JPEG or PNG file.</string>
-    <string name="file_too_large">Choose a file up to 10 MiB.</string>
+    <string name="file_too_large">Choose a file up to 4 MB.</string>
     <string name="stale_review">The bill changed. Review the refreshed details.</string>
     <string name="home">Overview</string>
     <string name="settings">Settings</string>

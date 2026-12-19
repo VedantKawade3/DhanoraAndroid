@@ -22,6 +22,9 @@ internal data class Screen(
     val dashboard: Dashboard? = null,
     val detail: JSONObject? = null,
     val draft: Draft? = null,
+    val desk: JSONObject? = null,
+    val operation: JSONObject? = null,
+    val queuedDraft: Boolean = false,
     val connected: Boolean = false,
     val shops: ShopDirectory? = null,
     val shop: Shop? = null,
@@ -119,10 +122,9 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         }
     }
 
-    fun ask(message: String) = launch { previous ->
+    fun ask(message: String, language: String = if (marathi) "mr" else "en") = launch { previous ->
         val client = ConnectedBills(session ?: return@launch previous)
         val context = previous.conversation.lastOrNull()?.reply?.getJSONArray("context") ?: org.json.JSONArray()
-        val language = if (marathi) "mr" else "en"
         val reply = withContext(Dispatchers.IO) { client.ask(message, language, context) }
         reply.getString("answer")
         reply.getJSONArray("bills").objects()
@@ -145,11 +147,51 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         previous.copy(dashboard = withContext(Dispatchers.IO) { ConnectedBills(connection).nextPage(dashboard) })
     }
 
-    fun connect(url: String, token: String) = launch {
+    fun desk(live: Boolean = false) = launch { old ->
+        val client = ConnectedBills(requireNotNull(session))
+        val data = withContext(Dispatchers.IO) {
+            if (!live || old.desk == null) client.desk()
+            else JSONObject(old.desk.toString()).apply {
+                val rows = client.activity().getJSONArray("items")
+                getJSONArray("sections").objects().first { it.getString("title") == "Activity" }.put("rows", rows)
+            }
+        }
+        old.copy(desk = data)
+    }
+
+    fun dismissResult() { if (!screen.busy) screen = screen.copy(operation = null, failure = null) }
+
+    fun operate(body: JSONObject, key: String) = launch { old ->
+        val client = ConnectedBills(requireNotNull(session))
+        val result = withContext(Dispatchers.IO) { client.action(body, key) }
+        if (body.optString("action") == "demo") return@launch old.copy(operation = result)
+        val changes = withContext(Dispatchers.IO) { runCatching {
+            Triple(client.desk(), client.dashboard(), client.shops())
+        }.getOrNull() }
+        if (changes == null) old.copy(operation = result, failure = Failure("refresh_needed"))
+        else old.copy(operation = result, desk = changes.first, dashboard = changes.second, shops = changes.third,
+            shop = changes.third.items.single { it.id == old.shop?.id })
+    }
+
+    fun exportReport(uri: Uri, format: String) = launch { old ->
+        withContext(Dispatchers.IO) {
+            val text = if (format == "demo") requireNotNull(old.operation).toString(2)
+                else ConnectedBills(requireNotNull(session)).export(format)
+            requireNotNull(app.contentResolver.openOutputStream(uri)).use { it.write(text.toByteArray()) }
+        }
+        old
+    }
+
+    fun connect(url: String, token: String, team: JSONObject? = null) = launch { old ->
         val target = runCatching { billEndpoint(url) }.getOrElse { throw ServiceError(400, "invalid_endpoint", "") }
-        if (token.isBlank()) throw ServiceError(400, "missing_session", "")
-        val account = Session(target, token.trim())
+        if (team == null && token.isBlank()) throw ServiceError(400, "missing_session", "")
         val connected = try {
+            val login = team?.let { withContext(Dispatchers.IO) {
+                ConnectedBills(Session(target, "")).action(it, UUID.randomUUID().toString())
+            } }
+            if (login?.optBoolean("recovered") == true)
+                return@launch old.copy(failure = Failure("recovered", "Password reset. Sign in with your authenticator."))
+            val account = Session(target, login?.getString("token") ?: token.trim())
             openShop(account, prefs.getString("shop-" + account.account, null), allowDefault = true)
         } catch (error: ServiceError) {
             if (error.status == 401) throw ServiceError(401, "invalid_login", "")
@@ -170,7 +212,9 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         val selected = account.copy(shopId = shop.id)
         session = selected
         prefs.edit().putString("shop-" + account.account, shop.id).apply()
-        return Screen(dashboard = dashboard, draft = loadDraft(true), connected = true,
+        val draft = loadDraft(true)
+        return Screen(dashboard = dashboard, draft = draft, connected = true,
+            queuedDraft = draft != null && prefs.getString(selected.slot + "-inbox", null) == draft.key,
             shop = shop, shops = shops, workspace = selected.slot)
     }
 
@@ -199,7 +243,7 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
             resolver.openInputStream(uri)?.use { saveDraft(previous.connected, name, mime, it) }
                 ?: throw ServiceError(400, "missing_file", "")
         }
-        previous.copy(draft = draft, detail = null, failure = null)
+        previous.copy(draft = draft, queuedDraft = false, detail = null, failure = null)
     }
 
     fun sample(path: String) = launch { previous ->
@@ -207,7 +251,7 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         val draft = withContext(Dispatchers.IO) {
             app.assets.open(path).use { saveDraft(false, path.substringAfterLast('/'), if (path.endsWith(".jpg")) "image/jpeg" else "application/pdf", it) }
         }
-        previous.copy(draft = draft, detail = null, failure = null)
+        previous.copy(draft = draft, queuedDraft = false, detail = null, failure = null)
     }
 
     fun show(id: String) = launch { previous ->
@@ -216,6 +260,10 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
             withContext(Dispatchers.IO) { runCatching { repository().dashboard() }.getOrNull() }
         } else null
         previous.copy(detail = detail, dashboard = dashboard ?: previous.dashboard, failure = null)
+    }
+
+    fun openEvidence(id: String, open: (File, String) -> Unit) = presentDocument(open) { file ->
+        ConnectedBills(requireNotNull(session)).evidence(id, file)
     }
 
     fun openOriginal(id: String, open: (File, String) -> Unit) = presentDocument(open) { file ->
@@ -261,8 +309,23 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
         if (!screen.busy) screen = screen.copy(detail = null, failure = null)
     }
 
+    fun queueDraft(enabled: Boolean) {
+        val current = screen
+        val draft = current.draft ?: return
+        if (current.busy || !current.connected || current.shops?.role == "auditor") return
+        prefs.edit().putString(current.workspace + "-inbox", if (enabled) draft.key else null).apply()
+        screen = current.copy(queuedDraft = enabled, failure = null)
+    }
+
     fun submit() = launch("upload_unknown") { previous ->
         val draft = previous.draft ?: return@launch previous
+        if (previous.queuedDraft || previous.shops?.role == "supplier") {
+            withContext(Dispatchers.IO) {
+                ConnectedBills(requireNotNull(session)).uploadFile(draft, true)
+                clearDraft(true)
+            }
+            return@launch previous.copy(draft = null, queuedDraft = false, failure = Failure("queued", "Queued for review in the inbox."))
+        }
         val repo = repository()
         val detail = withContext(Dispatchers.IO) {
             val result = repo.upload(draft)
