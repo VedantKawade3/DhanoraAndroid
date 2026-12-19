@@ -76,5 +76,54 @@ class ConnectedPaymentReviewTest {
         assertEquals("buyer ref", learned.getJSONObject("investigation").getJSONObject("memory").getString("label"))
         assertEquals("duplicate_invoice", learned.getJSONObject("invoice").getString("reasonCode"))
         assertEquals(1_300_000L, client.dashboard().budget.getLong("remainingPaise"))
+
+        val directory = client.shops()
+        assertTrue(directory.canCreate)
+        assertEquals("Patil Kirana", directory.items.first().name)
+        val id2 = client.createShop("नवीन दुकान", 2_000_000L, listOf("supplier-01"), "create-second-shop")
+        assertEquals(id2, client.createShop("नवीन दुकान", 2_000_000L, listOf("supplier-01"), "create-second-shop"))
+        val second = ConnectedBills(Session(endpoint, token, id2))
+        assertEquals(directory.items.size + 1, second.shops().items.size)
+        assertTrue(second.dashboard().bills.isEmpty())
+        assertEquals(1, second.dashboard().suppliers.size)
+        assertTrue(second.ask("किती शिल्लक आहे?", "mr").getString("answer").contains("20,000"))
+        assertEquals(404, assertThrows(ServiceError::class.java) { second.detail(id) }.status)
+        val file = File(app.cacheDir, "01-grocery.pdf")
+        val other = second.upload(Draft(file.name, "application/pdf", "connected-01-grocery.pdf", file))
+        assertEquals("paid", other.getJSONObject("invoice").getString("status"))
+        val original = File(app.cacheDir, "saved-second.pdf")
+        val secondId = other.getJSONObject("invoice").getString("id")
+        assertEquals("application/pdf", second.original(secondId, original))
+        assertTrue(file.readBytes().contentEquals(original.readBytes()))
+        assertEquals(404, assertThrows(ServiceError::class.java) { client.original(secondId, original) }.status)
+        assertEquals(150_000L, second.dashboard().budget.getLong("remainingPaise"))
+        assertEquals(1_300_000L, client.dashboard().budget.getLong("remainingPaise"))
+        assertTrue(Session(endpoint, token, id2).slot != Session(endpoint, token, directory.items.first().id).slot)
+        assertTrue(Session(endpoint, token, id2).slot != Session(endpoint, "other", id2).slot)
+        val unseen = second.upload(Draft(alternate.name, "application/pdf", "repeat-label-test", alternate))
+        assertEquals("purchaseOrderId", unseen.getJSONObject("investigation").getString("answerField"))
+
+        // Apply an admin change on the isolated web server while this Android session stays open.
+        val request = URI("$endpoint/admin").toURL().openConnection() as java.net.HttpURLConnection
+        try {
+            request.requestMethod = "POST"
+            request.setRequestProperty("Authorization", "Bearer " + requireNotNull(System.getenv("DHANORA_ADMIN_TOKEN")))
+            request.setRequestProperty("X-Dhanora-Shop", id2)
+            request.setRequestProperty("Idempotency-Key", "pause-connected-shop")
+            request.setRequestProperty("Content-Type", "application/json")
+            request.doOutput = true
+            val change = JSONObject().put("action", "save").put("id", id2).put("revision", 1)
+                .put("name", "नवीन दुकान").put("weeklyLimitPaise", 2_100_000).put("approvalAbovePaise", 0)
+                .put("paused", true).put("notice", "Stock check").put("supplierIds", org.json.JSONArray(listOf("supplier-01")))
+            request.outputStream.use { it.write(change.toString().toByteArray()) }
+            assertEquals(200, request.responseCode)
+        } finally { request.disconnect() }
+        val paused = second.shops().items.single { it.id == id2 }
+        assertTrue(paused.paused)
+        assertEquals("Stock check", paused.notice)
+        assertEquals(250_000L, second.dashboard().budget.getLong("remainingPaise"))
+        assertEquals(423, assertThrows(ServiceError::class.java) {
+            second.upload(Draft(file.name, "application/pdf", "new-while-paused", file))
+        }.status)
     }
 }

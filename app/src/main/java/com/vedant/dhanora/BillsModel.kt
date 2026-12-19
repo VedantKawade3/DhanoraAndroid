@@ -23,6 +23,9 @@ internal data class Screen(
     val detail: JSONObject? = null,
     val draft: Draft? = null,
     val connected: Boolean = false,
+    val shops: ShopDirectory? = null,
+    val shop: Shop? = null,
+    val workspace: String = "local",
     val busy: Boolean = false,
     val conversation: List<AssistantTurn> = emptyList(),
     val failure: Failure? = null
@@ -35,7 +38,7 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
     private var local: LocalBills? = null
     private fun localRepo() = local ?: LocalBills(app).also { local = it }
     private fun repository() = session?.let(::ConnectedBills) ?: localRepo()
-    private fun slot(connected: Boolean) = if (connected) "connected" else "local"
+    private fun slot(connected: Boolean) = if (connected) requireNotNull(session).slot else "local"
     var screen by mutableStateOf(Screen(draft = loadDraft(false)))
         private set
     var marathi by mutableStateOf(prefs.getBoolean("marathi", false))
@@ -107,7 +110,8 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
                     screen = Screen(dashboard = dashboard, draft = loadDraft(false), failure = Failure("session_expired"))
                 } else {
                     val code = error.code.takeUnless { it.isBlank() || it == "network" } ?: networkFailure
-                    screen = previous.copy(busy = false, failure = Failure(code, error.message))
+                    val current = if (code == "shop_paused") previous.shop?.copy(paused = true) else previous.shop
+                    screen = previous.copy(shop = current, busy = false, failure = Failure(code, error.message))
                 }
             } catch (_: Exception) {
                 screen = previous.copy(busy = false, failure = Failure(networkFailure))
@@ -127,8 +131,12 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
     }
 
     fun refresh() = launch { previous ->
-        val dashboard = withContext(Dispatchers.IO) { repository().dashboard() }
-        previous.copy(dashboard = dashboard, failure = null)
+        val connection = session
+        withContext(Dispatchers.IO) {
+            val shops = connection?.let { ConnectedBills(it).shops() }
+            previous.copy(dashboard = repository().dashboard(), failure = null, shops = shops,
+                shop = shops?.items?.first { it.id == connection.shopId })
+        }
     }
 
     fun loadMore() = launch { previous ->
@@ -140,17 +148,40 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
     fun connect(url: String, token: String) = launch {
         val target = runCatching { billEndpoint(url) }.getOrElse { throw ServiceError(400, "invalid_endpoint", "") }
         if (token.isBlank()) throw ServiceError(400, "missing_session", "")
-        val connectedSession = Session(target, token.trim())
-        val dashboard = try {
-            withContext(Dispatchers.IO) { ConnectedBills(connectedSession).dashboard() }
+        val account = Session(target, token.trim())
+        val connected = try {
+            openShop(account, prefs.getString("shop-" + account.account, null), allowDefault = true)
         } catch (error: ServiceError) {
             if (error.status == 401) throw ServiceError(401, "invalid_login", "")
             throw error
         }
-        session = connectedSession
         endpoint = url.trim()
         prefs.edit().putString("endpoint", endpoint).apply()
-        Screen(dashboard = dashboard, draft = loadDraft(true), connected = true)
+        connected
+    }
+
+    private suspend fun openShop(account: Session, requested: String?, allowDefault: Boolean = false): Screen {
+        val (shops, shop, dashboard) = withContext(Dispatchers.IO) {
+            val shops = ConnectedBills(account).shops()
+            val shop = shops.items.find { it.id == requested }
+                ?: if (allowDefault) shops.items.first() else throw ServiceError(403, "shop_forbidden", "")
+            Triple(shops, shop, ConnectedBills(account.copy(shopId = shop.id)).dashboard())
+        }
+        val selected = account.copy(shopId = shop.id)
+        session = selected
+        prefs.edit().putString("shop-" + account.account, shop.id).apply()
+        return Screen(dashboard = dashboard, draft = loadDraft(true), connected = true,
+            shop = shop, shops = shops, workspace = selected.slot)
+    }
+
+    fun switchShop(id: String) = launch {
+        openShop(requireNotNull(session), id)
+    }
+
+    fun createShop(name: String, limit: Long, suppliers: List<String>, key: String) = launch {
+        val connection = requireNotNull(session)
+        val id = withContext(Dispatchers.IO) { ConnectedBills(connection).createShop(name, limit, suppliers, key) }
+        openShop(connection, id)
     }
 
     fun localMode() = launch {
