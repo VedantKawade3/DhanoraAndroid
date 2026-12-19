@@ -28,6 +28,14 @@ Open **Add bill** and select the samples in numeric order. For each selected fil
 
 The baseline is two paid, two held and two blocked bills, with ₹32,500 paid and ₹17,500 remaining. After recording the baseline, open the Shinde Packaging hold, reject it, and check the audit entry. Switch to Marathi and reopen the same bill to compare its status, ID and amount.
 
+## Multiple shops and web administration
+
+Use the backend version with `/api/v1/shops` before installing the updated app. Open **Settings → Connection** with that HTTPS address. Use a private portfolio owner token to run several shops, or a token issued for just your shop from the website's **/admin → Shops → Shop access**. Keep administrator credentials on the web.
+
+In connected mode tap **Switch shop** below the header or in the account menu. **Add shop** starts an empty ledger with your chosen demo suppliers, orders and weekly limit. Switching clears the conversation and selection. The last shop, draft and retry keys are scoped to the endpoint, credential and shop. The bearer token itself stays in memory. A pre-upgrade draft without an identified shop is not automatically attached to any new session.
+
+**Refresh** reloads the active shop's message, payment pause, limit and suppliers. Administration also applies at the server when a bill is submitted or reviewed. A paused shop can still reject a held bill. Replacing or revoking a shop token ends that connection on the next authenticated request. The offline demo remains a separate Patil Kirana replay and does not receive server controls.
+
 ## Connected sandbox
 
 In **Connection**, enter the web server's HTTPS origin or full `/api/v1` URL, plus a privately provisioned sandbox bearer token. The server must be reachable from the device and allow bearer authentication at that URL. The token is held in memory for the current app session, so reopen a session after a process restart. Local demo and connected drafts are stored separately, and a failed upload keeps its original request key. Use **Refresh** after returning to a connected session to see changes made in the web workspace.

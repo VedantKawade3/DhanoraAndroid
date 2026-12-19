@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
                         label = "Launch workspace"
                     ) { showingLogo ->
                         if (showingLogo) BrandLaunch { logoSettled = true }
-                        else Workspace(model)
+                        else androidx.compose.runtime.key(model.screen.workspace) { Workspace(model) }
                     }
                 }
             }
@@ -213,6 +213,13 @@ private fun Workspace(model: BillsModel) {
     val context = LocalContext.current
     val words = remember(context, model.marathi) { Wording(context, model.marathi) }
     var page by rememberSaveable { mutableStateOf("home") }
+    var shopPicker by rememberSaveable { mutableStateOf(false) }
+    val shopName = screen.shop?.name ?: "Patil Kirana"
+    val switchLabel = if (model.marathi) "दुकान बदला" else "Switch shop"
+    fun chooseShop() {
+        shopPicker = true
+        model.refresh()
+    }
     var assistant by rememberSaveable { mutableStateOf(false) }
     var capture by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -292,18 +299,19 @@ private fun Workspace(model: BillsModel) {
                                 Row(Modifier.semantics { contentDescription = words(R.string.account_menu) }
                                     .clickable(role = Role.Button) { menu = true }.heightIn(min = 48.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.size(31.dp).background(Color(0xFFEDEAE2), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                                        Text("PK", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
+                                    Avatar(shopName, shop = true)
                                     Icon(painterResource(R.drawable.nav_chevron_down), null,
                                         Modifier.size(16.dp).graphicsLayer { rotationZ = rotation }, tint = Ink)
                                 }
                                 androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
                                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        Text("Patil Kirana", fontWeight = FontWeight.SemiBold)
+                                        Text(shopName, fontWeight = FontWeight.SemiBold)
                                         Text(mode, style = MaterialTheme.typography.bodySmall, color = Muted)
                                     }
                                     HorizontalDivider(color = Hairline)
+                                    if (screen.connected) androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(switchLabel) }, enabled = !screen.busy,
+                                        onClick = { menu = false; chooseShop() })
                                     listOf("review" to R.string.review_queue, "settings" to R.string.settings).forEach { (route, label) ->
                                         androidx.compose.material3.DropdownMenuItem(
                                             text = { Text(if (route == "review") "${words(label)} (${held.size})" else words(label)) },
@@ -311,6 +319,19 @@ private fun Workspace(model: BillsModel) {
                                             onClick = { menu = false; navigate(route) })
                                     }
                                 }
+                            }
+                        }
+                        screen.shop?.let { shop ->
+                            val paused = if (model.marathi) "नवीन पेमेंट थांबवले आहेत" else "New payments paused"
+                            Column(Modifier.fillMaxWidth().background(if (shop.paused) Color(0xFFFFE8AA) else Color.White)
+                                .clickable(enabled = !screen.busy, role = Role.Button) { chooseShop() }
+                                .padding(horizontal = 18.dp, vertical = 10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(shop.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                    Text(switchLabel, color = Amber, style = MaterialTheme.typography.labelLarge)
+                                }
+                                if (shop.paused) Text(paused, color = Red)
+                                if (shop.notice.isNotBlank()) Text(shop.notice, color = SecondaryInk)
                             }
                         }
                         if (destination == "settings") Text(title, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineLarge)
@@ -324,7 +345,7 @@ private fun Workspace(model: BillsModel) {
                     "settings" -> item {
                         WorkspaceSurface {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                ShopHeader(mode, model.marathi, model::language)
+                                ShopHeader(shopName, mode, model.marathi, model::language)
                                 Text(words(R.string.sandbox_only), color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
                                 ConnectionForm(model, words)
                             }
@@ -414,11 +435,14 @@ private fun Workspace(model: BillsModel) {
         }
     }
 
+    if (shopPicker && screen.connected) {
+        ShopPicker(model, failure) { shopPicker = false }
+    }
     if (assistant && screen.connected && screen.detail == null) {
         ShopAssistant(model, failure) { assistant = false }
     }
     if (capture && screen.detail == null) {
-        UploadDialog(screen.draft, words, screen.connected, screen.busy, submitting,
+        UploadDialog(screen.draft, words, screen.connected, screen.shop?.paused == true, screen.busy, submitting,
             if (cameraError) words(R.string.camera_unavailable) else failure,
             close = { capture = false },
             choose = {
@@ -443,11 +467,11 @@ private fun Workspace(model: BillsModel) {
 }
 
 @Composable
-private fun ShopHeader(mode: String, marathi: Boolean, changeLanguage: (Boolean) -> Unit) {
+private fun ShopHeader(shopName: String, mode: String, marathi: Boolean, changeLanguage: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Avatar("Patil Kirana", shop = true)
+        Avatar(shopName, shop = true)
         Column(Modifier.weight(1f)) {
-            Text("Patil Kirana", fontWeight = FontWeight.SemiBold)
+            Text(shopName, fontWeight = FontWeight.SemiBold)
             Text(mode, color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         LanguageSwitch(marathi, changeLanguage)
