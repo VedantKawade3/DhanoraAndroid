@@ -11,7 +11,7 @@
     <string name="choose">फाइल निवडा</string>
     <string name="camera">फोटो काढा</string>
     <string name="camera_unavailable">कॅमेरा उपलब्ध नाही. जतन केलेली फाइल निवडा.</string>
-    <string name="types">१० MiB पर्यंत प्रतिमा किंवा PDF निवडा.</string>
+    <string name="types">४ MB पर्यंत प्रतिमा किंवा PDF निवडा.</string>
     <string name="submit">बिल पाठवा</string>
     <string name="samples">नमुना बिले</string>
     <string name="local_order">नमुना बिले क्रमांकानुसार पाठवा.</string>
@@ -59,7 +59,7 @@
     <string name="endpoint_error">वैध HTTPS चाचणी पत्ता द्या.</string>
     <string name="session_error">वैध चाचणी सत्र उघडून पुन्हा प्रयत्न करा.</string>
     <string name="file_error">वैध PDF, JPEG किंवा PNG फाइल निवडा.</string>
-    <string name="file_too_large">१० MiB पर्यंत फाइल निवडा.</string>
+    <string name="file_too_large">४ MB पर्यंत फाइल निवडा.</string>
     <string name="stale_review">बिल बदलले आहे. अद्ययावत तपशील तपासा.</string>
     <string name="home">आढावा</string>
     <string name="settings">सेटिंग्ज</string>

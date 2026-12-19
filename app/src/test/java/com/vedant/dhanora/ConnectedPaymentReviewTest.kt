@@ -40,6 +40,10 @@ class ConnectedPaymentReviewTest {
         val held = upload("04-changed-payee.pdf").getJSONObject("invoice")
         assertEquals("payee_changed", held.getString("reasonCode"))
         val id = held.getString("id")
+        val annotated = File(app.cacheDir, "evidence.jpg")
+        assertEquals("image/jpeg", client.evidence(id, annotated))
+        assertTrue(annotated.length() > 1000)
+        assertEquals("owner", client.desk().getString("role"))
         assertEquals("Cash flow", paid.getJSONArray("agents").getJSONObject(1).getString("agent"))
         val reviewList = client.ask("Which bills need review?", "en")
         assertEquals(id, reviewList.getJSONArray("context").getString(0))
@@ -102,6 +106,12 @@ class ConnectedPaymentReviewTest {
         assertTrue(Session(endpoint, token, id2).slot != Session(endpoint, "other", id2).slot)
         val unseen = second.upload(Draft(alternate.name, "application/pdf", "repeat-label-test", alternate))
         assertEquals("purchaseOrderId", unseen.getJSONObject("investigation").getString("answerField"))
+
+        assertTrue(second.export("csv").contains("18500.00"))
+        val queued = Draft(file.name, "application/pdf", "only-queue-never-pay", file)
+        val job = second.uploadFile(queued, true)
+        assertEquals(job.getString("job"), second.uploadFile(queued, true).getString("job"))
+        assertEquals(150_000L, second.dashboard().budget.getLong("remainingPaise"))
 
         // Apply an admin change on the isolated web server while this Android session stays open.
         val request = URI("$endpoint/admin").toURL().openConnection() as java.net.HttpURLConnection

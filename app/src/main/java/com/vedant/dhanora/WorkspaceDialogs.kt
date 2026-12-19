@@ -115,7 +115,7 @@ private fun WorkspaceModal(
 internal fun UploadDialog(
     draft: Draft?, words: Wording, connected: Boolean, paused: Boolean, busy: Boolean, submitting: Boolean, failure: String?,
     close: () -> Unit, choose: () -> Unit, takePhoto: () -> Unit, sample: (String) -> Unit,
-    openDraft: () -> Unit, submit: () -> Unit
+    openDraft: () -> Unit, inbox: ((Boolean) -> Unit)?, queued: Boolean, submit: () -> Unit
 ) {
     var samples by rememberSaveable { mutableStateOf(false) }
     WorkspaceModal(bottomSheet = false, busy = busy, onClose = close) { dismiss, controlsEnabled ->
@@ -189,7 +189,14 @@ internal fun UploadDialog(
                             }
                         }
                     }
-                    if (draft != null) {
+                    if (draft != null && inbox != null) {
+                        Text(if (queued) "Waiting for the review inbox. Keep this app open and reconnect. No automatic approval."
+                            else "Queue for review to retry on reconnect while this app is open.", color = SecondaryInk)
+                        OutlinedButton(onClick = { inbox(!queued) }, enabled = controlsEnabled && (queued || !paused)) {
+                            Text(if (queued) "Cancel retry" else "Queue for review")
+                        }
+                    }
+                    if (draft != null && !queued) {
                         Button(
                             enabled = controlsEnabled && !paused, onClick = submit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Ink), shape = RoundedCornerShape(10.dp)
@@ -335,6 +342,11 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                                     Text(words(R.string.original), modifier = Modifier.padding(start = 6.dp))
                                 }
                             }
+                            if (model.screen.connected && detail.optBoolean("hasEvidenceImage")) {
+                                OutlinedButton(enabled = controlsEnabled, onClick = {
+                                    model.openEvidence(id) { file, type -> openDocument(context, file, type) }
+                                }) { Text(if (model.marathi) "बिलावर पुरावे पहा" else "View highlighted evidence") }
+                            }
                             detail.optionalString("duplicateOfId")?.let { earlier ->
                                 OutlinedButton(enabled = controlsEnabled, onClick = { model.show(earlier) }) { Text(words(R.string.earlier)) }
                             }
@@ -393,8 +405,8 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                             }
                         }
                     }
-                    if (status == "held") ReviewFooter(words, supplier, amount, note, { note = it }, action, { action = it }, !controlsEnabled,
-                        model.screen.connected && model.screen.shop?.paused != true && reason == "owner_approval_required", model::review)
+                    if (status == "held" && (!model.screen.connected || model.screen.shops?.role in listOf("admin","owner"))) ReviewFooter(words, supplier, amount?.minus(bill.optLong("paidPaise")), note, { note = it }, action, { action = it }, !controlsEnabled,
+                        model.screen.connected && model.screen.shop?.paused != true && reason == "owner_approval_required", bill.optLong("paidPaise") == 0L, model::review)
                 }
             }
         }
@@ -503,7 +515,7 @@ private fun CheckSteps(checks: List<JSONObject>, words: Wording, marathi: Boolea
 @Composable
 private fun ReviewFooter(
     words: Wording, supplier: String, amount: Long?, note: String, changeNote: (String) -> Unit,
-    action: String?, choose: (String?) -> Unit, busy: Boolean, canApprove: Boolean, review: (String, String) -> Unit
+    action: String?, choose: (String?) -> Unit, busy: Boolean, canApprove: Boolean, canReject: Boolean, review: (String, String) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().background(Color.White).animateContentSize(tween(200))) {
         HorizontalDivider(color = Hairline)
@@ -514,10 +526,10 @@ private fun ReviewFooter(
                     placeholder = { Text(words(R.string.note_hint)) }, maxLines = 3,
                     shape = RoundedCornerShape(14.dp), colors = glassFieldColors())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
-                    if (!canApprove) Text(words(R.string.reject_footer), color = Muted, style = MaterialTheme.typography.labelMedium,
+                    if (!canApprove && canReject) Text(words(R.string.reject_footer), color = Muted, style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.widthIn(max = 185.dp).padding(top = 7.dp))
                     if (canApprove) Button(onClick = { choose("approve") }, enabled = !busy) { Text(words(R.string.approve)) }
-                    OutlinedButton(onClick = { choose("reject") }, enabled = !busy,
+                    if (canReject) OutlinedButton(onClick = { choose("reject") }, enabled = !busy,
                         border = BorderStroke(1.dp, Red.copy(alpha = .28f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)) {
                         WebIcon(R.drawable.nav_close, Red, 16)
