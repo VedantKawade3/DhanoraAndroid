@@ -7,20 +7,27 @@ Capture, verify and review supplier bills in English or Marathi. The app ID is `
 Use JDK 25, the checked-in Gradle 9.6.0 wrapper, Android Gradle Plugin 9.5.3, Kotlin Compose plugin 2.2.10, Android SDK 37.0 and Build Tools 36.0.0. The minimum Android version is API 24. Install the SDK components with Android Studio's SDK Manager and point Android Studio or `ANDROID_HOME` to that SDK.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+sh gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r app/build/outputs/apk/debug/app-debug.apk` or run the debug app from Android Studio.
 
 ## Verify against the web backend
 
-With Node 24, JDK 25, OpenSSL and the Android SDK installed, build the sibling web checkout with `npm ci` and `npm run build`. Then run the following command from the Android root.
+The shared backend is Python 3.12 FastAPI. Use JDK 25, Android SDK 37, OpenSSL, curl and Node 24 for the browser build and test launcher. Set JAVA_HOME. With the two repositories in sibling folders, run these commands from the Android root.
 
 ```sh
+cd ../Dhanora
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+npm ci
+npm run build
+cd ../DhanoraAndroid
 node scripts/verify-connected.mjs ../Dhanora
 ```
 
-Set `JAVA_HOME` to the JDK. The runner starts the production web build on loopback HTTPS with a disposable shop database, token and certificate. It runs the Android JVM suite, including a Robolectric activity launch, sample receipt, offline replay and use of the Android network client against the web API. The standalone unit-test command skips the connected case when the disposable server is absent. The connected runner requires a POSIX shell and uses the repository Gradle wrapper by default.
+Set `JAVA_HOME` to the JDK. The runner starts the Python API and static web build on loopback HTTPS with a disposable shop database, token and certificate. It runs the Android JVM suite, including a Robolectric activity launch, sample receipt, offline replay and use of the Android network client against the web API. The standalone unit-test command skips the connected case when the disposable server is absent. The connected runner requires a POSIX shell and uses the repository Gradle wrapper by default.
 
 ## Local demo
 
@@ -40,23 +47,34 @@ In connected mode tap **Switch shop** below the header or in the account menu. *
 
 In **Connection**, enter the web server's HTTPS origin or full `/api/v1` URL, plus a privately provisioned sandbox bearer token. The server must be reachable from the device and allow bearer authentication at that URL. The token is held in memory for the current app session, so reopen a session after a process restart. Local demo and connected drafts are stored separately, and a failed upload keeps its original request key. Use **Refresh** after returning to a connected session to see changes made in the web workspace.
 
-Follow the [two-client acceptance procedure](docs/dhanora/shared/INTEGRATION.md). Start the backend with the before-uploads seed, use the same shop on both devices and compare the server-generated bill IDs, audit events and budget. Use a provider test or the built-in simulator. This app does not send real money.
+Follow the [two-client acceptance procedure](docs/dhanora/shared/INTEGRATION.md). Start the Python backend with a new local DHANORA_DB path and DATABASE_URL unset, use the same shop on both devices and compare the server-generated bill IDs, audit events and budget. Use a provider test or the built-in simulator. This app does not send real money.
 
 
 ## Ask Dhanora
 
 Use the updated web backend with HTTPS and a synthetic sandbox session. On Overview or Budget tap **Ask Dhanora**. In offline demo mode this opens connection settings. Enter the backend origin and sandbox token, connect and return to Overview. The connected app shares the web ledger, document inference, risk checks, cash-flow projections and supplier-specific correction memory. The phone needs no model credentials.
 
-Ask “Which bills need review?”, follow up with “Why?” and open a related bill. Try “Can I afford ₹5,000?” or “किती शिल्लक आहे?”. The assistant only reads the current week and estimates budget headroom. Review or reject a payment in the bill itself. The conversation is held in memory and clears when the session changes. Offline sample bills remain separate.
+Ask “Which bills need review?”, follow up with “Why?” and open a related bill. Try “Can I afford ₹5,000?” or “किती शिल्लक आहे?”. The read-only assistant can compare branches, summarize recent months, forecast cash and review current bills. Review or reject a payment in the bill itself. The conversation is held in memory and clears when the session changes. Offline sample bills remain separate.
 
 The HTTPS test runner exercises the Compose assistant, the shared assistant endpoint, investigation routing, correction recall, and duplicate protection. Only use synthetic test data.
 
 ## Live vision integration test
 
-Build the matching Dhanora web branch and start the local llama.cpp server described in its **Verify live SmolVLM2 transcription** section. From the Android root, run the following with `JAVA_HOME` set to JDK 25.
+Build the matching Dhanora web branch and start the local llama.cpp server described in its **AI and safety boundaries** section. From the Android root, run the following with `JAVA_HOME` set to JDK 25.
 
 ```sh
 node scripts/verify-connected.mjs ../Dhanora --live-vision
 ```
 
-This opt-in Robolectric test uses the Android network client over loopback HTTPS. The runner starts a temporary adapter from the web checkout. The test submits a synthetic invoice and verifies the printed order reference, separate approval requirement, and zero spent or reserved funds. The regular connected suite runs without a model.
+This opt-in Robolectric test uses the Android network client over loopback HTTPS. The runner starts the Python API and uses the already running local vision server. The test submits a synthetic invoice and verifies the printed order reference, separate approval requirement, and zero spent or reserved funds. The regular connected suite runs without a model.
+
+
+## Operations and simulation
+
+In connected mode, open Operations from Home. Scroll the section strip horizontally to see the tools available for your role. The server applies the same permissions and checks as the web UI. Activity, Inbox, Alerts, Cash plan, Payment log, Suppliers, Orders, Recurring, Inventory, Policies, Team, Branches and Support depend on your account. A supplier account opens a restricted upload portal. Use a shop-scoped token or a Team username, password and authenticator code. Recovery requires the original authenticator for the next login.
+
+Select Simulation to run a single scenario, one week or all 12 cases. Tap each decision to read the evidence and agent findings. Save the JSON report or export the payment log with the Android document picker. The simulation uses a disposable server ledger.
+
+The upload screen accepts one PDF, JPEG or PNG up to 4 MB. For a delayed submission, Queue for review retries one app-private draft while the app is open and connected to the same shop. A successful inbox upload requires review. Check the payment log before retrying a direct submission. Use View highlighted evidence to open an annotated copy where supported. A local viewer is required. Dictation requires Android 12 or later, on-device speech support, microphone permission and the installed language. Text input remains available.
+
+Use a non-commercial Vercel Hobby test deployment of the matching web checkout. Deploy its static UI and Python function together. The phone uses HTTPS and does not need database passwords, mail keys or model secrets. Installing a debug APK from a different signing key can fail. Back up any local-only demo work before changing installations. Use a separately signed release build for distribution.
