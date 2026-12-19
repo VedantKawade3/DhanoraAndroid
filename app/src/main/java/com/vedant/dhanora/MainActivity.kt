@@ -110,6 +110,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val model = ViewModelProvider(this)[BillsModel::class.java]
         setContent {
+            val waiting = model.screen.draft?.key?.takeIf { model.screen.connected && model.screen.queuedDraft }
+            LaunchedEffect(waiting) {
+                if (waiting != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    val networks = getSystemService(android.net.ConnectivityManager::class.java)
+                    var backoff = 1000L
+                    while (model.screen.queuedDraft && model.screen.draft?.key == waiting) {
+                        val online = networks.getNetworkCapabilities(networks.activeNetwork)
+                            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                        if (online && !model.screen.busy && model.screen.shop?.paused != true) {
+                            model.submit()
+                            backoff = (backoff * 2).coerceAtMost(60000L)
+                        }
+                        delay(if (online) backoff else 3000L)
+                    }
+                }
+            }
             val bill = model.screen.detail?.getJSONObject("invoice")
             val pendingId = bill?.takeIf { it.optString("status") == "processing" }?.getString("id")
             LaunchedEffect(pendingId) {
@@ -213,6 +229,8 @@ private fun Workspace(model: BillsModel) {
     val context = LocalContext.current
     val words = remember(context, model.marathi) { Wording(context, model.marathi) }
     var page by rememberSaveable { mutableStateOf("home") }
+    var operations by remember { mutableStateOf<String?>(null) }
+    val supplierPortal = screen.shops?.role == "supplier"
     var shopPicker by rememberSaveable { mutableStateOf(false) }
     val shopName = screen.shop?.name ?: "Patil Kirana"
     val switchLabel = if (model.marathi) "दुकान बदला" else "Switch shop"
@@ -239,11 +257,13 @@ private fun Workspace(model: BillsModel) {
     LaunchedEffect(screen.failure) {
         if (screen.failure?.code == "session_expired") {
             capture = false
+            operations = null
+            assistant = false
             navigate("settings")
         }
     }
     LaunchedEffect(screen.detail, screen.busy) {
-        if (screen.detail != null) capture = false
+        if (screen.detail != null || screen.failure?.code == "queued") capture = false
         if (!screen.busy) submitting = false
     }
 
@@ -341,7 +361,21 @@ private fun Workspace(model: BillsModel) {
                         if (!capture && screen.detail == null && failure != null) FailureBanner(failure)
                     }
                 }
-                when (destination) {
+                if (supplierPortal) item {
+                    WorkspaceSurface {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("Supplier portal", style = MaterialTheme.typography.headlineMedium)
+                            Text("Send one bill for review. Only the shop team can approve payments.")
+                            Button(enabled = !screen.busy, onClick = { capture = true }) {
+                                Text(if (screen.draft != null) "Continue upload" else "Upload bill")
+                            }
+                            OutlinedButton(enabled = !screen.busy, onClick = { operations = "Inbox" }) {
+                                Text("My submissions")
+                            }
+                            ConnectionForm(model, words)
+                        }
+                    }
+                } else when (destination) {
                     "settings" -> item {
                         WorkspaceSurface {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -377,7 +411,16 @@ private fun Workspace(model: BillsModel) {
                             }
                         }
                         if (destination == "home" || destination == "budget") item {
-                            AskEntry(model.marathi, screen.connected) {
+                            if (screen.connected) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(enabled = !screen.busy, onClick = { operations = if (supplierPortal) "Inbox" else "Activity" }) {
+                                    Text(if (supplierPortal) "Supplier portal" else if (model.marathi) "व्यवस्थापन" else "Operations")
+                                }
+                                if (!supplierPortal) TextButton(enabled = !screen.busy, onClick = { operations = "Simulation" }) {
+                                    Text(if (model.marathi) "प्रात्यक्षिक" else "Simulation")
+                                }
+                            }
+                            if (!supplierPortal) AskEntry(model.marathi, screen.connected) {
                                 if (screen.connected) assistant = true else navigate("settings")
                             }
                         }
@@ -428,20 +471,23 @@ private fun Workspace(model: BillsModel) {
             }
         }
         Box(Modifier.align(Alignment.BottomCenter)) {
-            WorkspaceDock(
+            if (!supplierPortal) WorkspaceDock(
                 when (page) { "review" -> "bills"; else -> page },
                 words, screen.busy, ::navigate
             ) { capture = true }
         }
     }
 
+    operations?.let { title ->
+        Operations(model, title, failure) { model.dismissResult(); operations = null }
+    }
     if (shopPicker && screen.connected) {
         ShopPicker(model, failure) { shopPicker = false }
     }
     if (assistant && screen.connected && screen.detail == null) {
         ShopAssistant(model, failure) { assistant = false }
     }
-    if (capture && screen.detail == null) {
+    if (capture && screen.detail == null && screen.shops?.role != "auditor") {
         UploadDialog(screen.draft, words, screen.connected, screen.shop?.paused == true, screen.busy, submitting,
             if (cameraError) words(R.string.camera_unavailable) else failure,
             close = { capture = false },
@@ -460,6 +506,7 @@ private fun Workspace(model: BillsModel) {
             },
             sample = model::sample,
             openDraft = { model.openDraft { file, type -> openDocument(context, file, type) } },
+            inbox = if (screen.connected) model::queueDraft else null, queued = screen.queuedDraft,
             submit = { submitting = true; model.submit() }
         )
     }
@@ -676,12 +723,30 @@ internal fun glassFieldColors() = OutlinedTextFieldDefaults.colors(
 private fun ConnectionForm(model: BillsModel, words: Wording) {
     var url by rememberSaveable { mutableStateOf(model.endpoint) }
     var token by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf("Token") }
+    var login by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     val connected = model.screen.connected
     LaunchedEffect(connected) { if (connected) token = "" }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(words(R.string.endpoint)) }, shape = RoundedCornerShape(14.dp), colors = glassFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text(words(R.string.bearer)) }, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp), colors = glassFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(enabled = !model.screen.busy, onClick = { model.connect(url, token) }, modifier = Modifier.fillMaxWidth()) {
+        Row {
+            listOf("Token", "Team", "Recover").forEach { value ->
+                TextButton(onClick = { mode = value; password = ""; token = ""; code = "" }, enabled = mode != value) { Text(value) }
+            }
+        }
+        if (mode != "Token") {
+            OutlinedTextField(login, { login = it }, label = { Text("Team username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text(if (mode == "Team") "Password" else "New password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(code, { code = it }, label = { Text(if (mode == "Team") "Authenticator code" else "Recovery code") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        } else OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text(words(R.string.bearer)) }, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp), colors = glassFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(enabled = !model.screen.busy, onClick = {
+            val team = if (mode == "Token") null else JSONObject().put("action", "login").put("login", login.trim())
+                .put("password", password).put(if (mode == "Team") "otp" else "recovery", code.trim())
+            model.connect(url, token, team)
+            password = ""; code = ""
+        }, modifier = Modifier.fillMaxWidth()) {
             Text(words(R.string.connect))
         }
         if (connected) OutlinedButton(enabled = !model.screen.busy, onClick = model::localMode, modifier = Modifier.fillMaxWidth(),

@@ -24,6 +24,27 @@ class OwnerWorkspaceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun runsIsolatedWeekAndThreatsFromTheConnectedScreen() {
+        val url = System.getenv("DHANORA_TEST_HTTPS_ORIGIN").orEmpty()
+        org.junit.Assume.assumeTrue(url.isNotEmpty())
+        require(java.net.URI(url).host in setOf("localhost", "127.0.0.1"))
+        fun waitEnabled(text: String) = compose.waitUntil(25000) {
+            compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitEnabled("Ask Dhanora")
+        compose.runOnIdle {
+            val model = androidx.lifecycle.ViewModelProvider(compose.activity)[BillsModel::class.java]
+            model.connect(url, requireNotNull(System.getenv("DHANORA_TEST_TOKEN")))
+        }
+        waitEnabled("Simulation")
+        compose.onNodeWithText("Simulation").performSemanticsAction(SemanticsActions.OnClick)
+        waitEnabled("Run simulation")
+        compose.onNodeWithText("Run simulation").performClick()
+        waitEnabled("Expected decisions 12 / 12")
+        compose.onNodeWithText("Close").performClick()
+    }
+
+    @Test
     fun assistantOpensAndReadsTheConnectedBudget() {
         val url = System.getenv("DHANORA_TEST_HTTPS_ORIGIN").orEmpty()
         org.junit.Assume.assumeTrue(url.isNotEmpty())

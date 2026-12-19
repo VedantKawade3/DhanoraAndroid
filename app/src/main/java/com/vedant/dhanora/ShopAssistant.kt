@@ -41,6 +41,7 @@ internal fun ShopAssistant(model: BillsModel, failure: String?, dismiss: () -> U
     val screen = model.screen
     val mr = model.marathi
     var question by remember { mutableStateOf("") }
+    var voice by remember { mutableStateOf(if (mr) "mr" else "en") }
     val turns = screen.conversation
     val list = rememberLazyListState()
     val prompts = if (mr) listOf("किती शिल्लक आहे?", "तपासणीची बिले", "₹5,000 खर्च करू शकतो का?")
@@ -82,10 +83,11 @@ internal fun ShopAssistant(model: BillsModel, failure: String?, dismiss: () -> U
                             TextButton(enabled = !screen.busy, onClick = { model.ask(why) }) { Text(why) }
                         }
                         prompts.forEach { prompt ->
-                            TextButton(enabled = !screen.busy, onClick = { model.ask(prompt) }) { Text(prompt, color = Ink) }
+                            TextButton(enabled = !screen.busy, onClick = { model.ask(prompt, voice) }) { Text(prompt, color = Ink) }
                         }
                     }
                 }
+                Voice(voice, { voice = it }, turns.lastOrNull()?.reply?.optString("answer")) { question = it }
                 if (screen.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failure != null) FailureBanner(failure)
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -93,7 +95,7 @@ internal fun ShopAssistant(model: BillsModel, failure: String?, dismiss: () -> U
                     OutlinedTextField(value = question, onValueChange = { question = it.take(500) },
                         modifier = Modifier.weight(1f), maxLines = 3, enabled = !screen.busy,
                         placeholder = { Text(if (mr) "प्रश्न विचारा…" else "Ask a question…") })
-                    Button(onClick = { model.ask(question) }, enabled = !screen.busy && question.isNotBlank(),
+                    Button(onClick = { model.ask(question, voice) }, enabled = !screen.busy && question.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = Leaf, contentColor = Ink),
                         contentPadding = PaddingValues(10.dp)) { Text(if (mr) "पाठवा" else "Send") }
                 }

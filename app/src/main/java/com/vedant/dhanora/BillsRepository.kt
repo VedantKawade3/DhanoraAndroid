@@ -12,7 +12,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-internal const val MAX_BILL_BYTES = 10 * 1024 * 1024
+internal const val MAX_BILL_BYTES = 4_000_000
 
 internal fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
 internal fun JSONObject.optionalString(key: String): String? = if (isNull(key)) null else getString(key)
@@ -27,7 +27,7 @@ internal data class Session(val endpoint: String, val token: String, val shopId:
 }
 
 internal data class Shop(val id: String, val name: String, val limit: Long, val paused: Boolean, val notice: String)
-internal data class ShopDirectory(val items: List<Shop>, val canCreate: Boolean, val suppliers: List<Pair<String, String>>)
+internal data class ShopDirectory(val items: List<Shop>, val canCreate: Boolean, val suppliers: List<Pair<String, String>>, val role: String)
 internal data class Dashboard(val budget: JSONObject, val bills: List<JSONObject>, val suppliers: List<JSONObject>, val nextCursor: String? = null)
 
 internal class ServiceError(val status: Int, val code: String, message: String) : Exception(message)
@@ -53,10 +53,11 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
         try {
             connection.requestMethod = method
             connection.connectTimeout = 10_000
-            connection.readTimeout = if (path == "/invoices" && method == "POST") 160_000 else 25_000
+            connection.readTimeout = if (method == "POST") 160_000 else 25_000
             connection.instanceFollowRedirects = false
+            connection.setRequestProperty("X-Dhanora-Android", "2")
             session.shopId?.let { connection.setRequestProperty("X-Dhanora-Shop", it) }
-            connection.setRequestProperty("Authorization", "Bearer ${session.token}")
+            if (session.token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer ${session.token}")
             connection.setRequestProperty("Accept", "application/json")
             if (key != null) connection.setRequestProperty("Idempotency-Key", key)
             if (write != null) {
@@ -78,6 +79,33 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
         }
     }
 
+    fun desk() = request("/desk")
+    fun activity() = request("/activity")
+    fun action(body: JSONObject, key: String): JSONObject {
+        val path = when (body.optString("action")) {
+            "run" -> "/run"
+            "demo" -> "/demo"
+            "login" -> "/login"
+            else -> "/desk"
+        }
+        return request(path, "POST", key, "application/json") { it.write(body.toString().toByteArray()) }
+    }
+
+    fun export(format: String): String {
+        require(format in listOf("csv", "tally", "zoho"))
+        val c = URI(session.endpoint + "/export?format=" + format).toURL().openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 10000
+            c.readTimeout = 30000
+            c.setRequestProperty("Authorization", "Bearer " + session.token)
+            c.setRequestProperty("X-Dhanora-Shop", requireNotNull(session.shopId))
+            c.setRequestProperty("X-Dhanora-Android", "2")
+            if (c.responseCode != 200) throw ServiceError(c.responseCode, "export_failed", "Could not save report.")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
     fun shops(): ShopDirectory {
         val response = request("/shops")
         return ShopDirectory(
@@ -85,7 +113,7 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
                 Shop(it.getString("id"), it.getString("name"), it.getLong("weeklyLimitPaise"),
                     it.getBoolean("paused"), it.getString("notice"))
             }, response.getBoolean("canCreate"),
-            response.getJSONArray("supplierOptions").objects().map { it.getString("id") to it.getString("name") }
+            response.getJSONArray("supplierOptions").objects().map { it.getString("id") to it.getString("name") }, response.getString("role")
         )
     }
 
@@ -118,18 +146,22 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
     }
     override fun detail(id: String) = request("/invoices/${android.net.Uri.encode(id)}")
 
-    override fun original(id: String, output: File): String {
-        val url = URI(session.endpoint + "/invoices/" + android.net.Uri.encode(id) + "/document").toURL()
+    override fun original(id: String, output: File) = document(id, output, "document")
+    fun evidence(id: String, output: File) = document(id, output, "evidence")
+
+    private fun document(id: String, output: File, kind: String): String {
+        val url = URI(session.endpoint + "/invoices/" + android.net.Uri.encode(id) + "/" + kind).toURL()
         val connection = url.openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000
             connection.readTimeout = 25_000
+            connection.setRequestProperty("X-Dhanora-Android", "2")
             session.shopId?.let { connection.setRequestProperty("X-Dhanora-Shop", it) }
             connection.setRequestProperty("Authorization", "Bearer ${session.token}")
             if (connection.responseCode != 200) throw ServiceError(connection.responseCode, "original_error", "")
             val type = connection.contentType.orEmpty().substringBefore(';')
-            require(type in listOf("image/jpeg", "image/png", "application/pdf"))
+            require(type in listOf("image/jpeg", "image/png", "application/pdf", "text/plain"))
             connection.inputStream.use { input -> output.outputStream().use { stream ->
                 val buffer = ByteArray(8192)
                 var size = 0
@@ -144,9 +176,10 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
             return type
         } finally { connection.disconnect() }
     }
-    override fun upload(draft: Draft): JSONObject {
+    override fun upload(draft: Draft) = uploadFile(draft, false)
+    fun uploadFile(draft: Draft, inbox: Boolean): JSONObject {
         val boundary = "Dhanora-" + java.util.UUID.randomUUID()
-        return request("/invoices", "POST", draft.key, "multipart/form-data; boundary=$boundary") { stream ->
+        return request(if (inbox) "/inbox" else "/invoices", "POST", draft.key, "multipart/form-data; boundary=$boundary") { stream ->
             stream.write(("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bill\"\r\n" +
                 "Content-Type: ${draft.mime}\r\n\r\n").toByteArray())
             draft.file.inputStream().use { it.copyTo(stream) }
