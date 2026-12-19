@@ -44,7 +44,7 @@ try {
   }
   process.chdir(web)
   Object.assign(process.env, {
-    NODE_ENV: 'production', DATABASE_URL: '', VERCEL: '0', DHANORA_SANDBOX_TOKEN: token, DHANORA_DB: join(temp, 'ledger.sqlite'),
+    NODE_ENV: 'production', DATABASE_URL: '', VERCEL: '0', DHANORA_SANDBOX_TOKEN: token, DHANORA_ADMIN_TOKEN: randomBytes(32).toString('hex'), DHANORA_DB: join(temp, 'ledger.sqlite'),
     DHANORA_EXTRACTOR: 'auto', DHANORA_DEFER_PAYMENT: '0'
   })
   app = requireWeb('next')({ dev: false, dir: web, hostname: '127.0.0.1' })

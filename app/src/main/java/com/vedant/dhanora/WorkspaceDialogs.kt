@@ -113,7 +113,7 @@ private fun WorkspaceModal(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UploadDialog(
-    draft: Draft?, words: Wording, connected: Boolean, busy: Boolean, submitting: Boolean, failure: String?,
+    draft: Draft?, words: Wording, connected: Boolean, paused: Boolean, busy: Boolean, submitting: Boolean, failure: String?,
     close: () -> Unit, choose: () -> Unit, takePhoto: () -> Unit, sample: (String) -> Unit,
     openDraft: () -> Unit, submit: () -> Unit
 ) {
@@ -140,6 +140,7 @@ internal fun UploadDialog(
                     CloseButton(words, controlsEnabled, dismiss)
                 }
                 if (failure != null) FailureBanner(failure)
+                if (paused) Text(if (words.marathi) "नवीन पेमेंट थांबवले आहेत" else "New payments paused", color = Amber)
                 if (draft == null) {
                     val shape = RoundedCornerShape(10.dp)
                     Column(
@@ -190,7 +191,7 @@ internal fun UploadDialog(
                     }
                     if (draft != null) {
                         Button(
-                            enabled = controlsEnabled, onClick = submit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            enabled = controlsEnabled && !paused, onClick = submit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Ink), shape = RoundedCornerShape(10.dp)
                         ) {
                             WebIcon(R.drawable.nav_upload, Color.White, 17)
@@ -275,6 +276,9 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                             Money(amount, 40)
                         }
                         if (failure != null) FailureBanner(failure)
+                        if (model.screen.shop?.paused == true && status == "held") {
+                            Text(if (model.marathi) "नवीन पेमेंट थांबवले आहेत" else "New payments paused. You can still reject this bill.", color = Amber)
+                        }
                         DecisionCallout(bill, supplier, words, model.marathi)
                         detail.optJSONArray("agents")?.let { agents ->
                             Text(if (model.marathi) "एजंट तपासणी" else "Agent checks", style = MaterialTheme.typography.titleMedium)
@@ -294,7 +298,7 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                                 if (investigation.optionalString("answerField") != null) {
                                     var answer by rememberSaveable(id, bill.optInt("version")) { mutableStateOf("") }
                                     OutlinedTextField(answer, { if (it.length <= 100) answer = it }, label = { Text(words(R.string.printed_answer)) })
-                                    Button(enabled = controlsEnabled && answer.isNotBlank(), onClick = { model.review("clarify", answer.trim()) }) {
+                                    Button(enabled = controlsEnabled && model.screen.shop?.paused != true && answer.isNotBlank(), onClick = { model.review("clarify", answer.trim()) }) {
                                         Text(words(R.string.check_answer))
                                     }
                                 }
@@ -390,7 +394,7 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                         }
                     }
                     if (status == "held") ReviewFooter(words, supplier, amount, note, { note = it }, action, { action = it }, !controlsEnabled,
-                        model.screen.connected && reason == "owner_approval_required", model::review)
+                        model.screen.connected && model.screen.shop?.paused != true && reason == "owner_approval_required", model::review)
                 }
             }
         }
