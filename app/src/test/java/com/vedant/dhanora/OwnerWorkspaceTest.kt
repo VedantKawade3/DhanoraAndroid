@@ -43,6 +43,36 @@ class OwnerWorkspaceTest {
     }
 
     @Test
+    fun createAndSwitchShopsFromTheConnectedScreen() {
+        val url = System.getenv("DHANORA_TEST_HTTPS_ORIGIN").orEmpty()
+        org.junit.Assume.assumeTrue(url.isNotEmpty())
+        require(java.net.URI(url).host in setOf("localhost", "127.0.0.1"))
+        val model = compose.runOnIdle {
+            androidx.lifecycle.ViewModelProvider(compose.activity)[BillsModel::class.java]
+        }
+        fun waitForShop(name: String) = compose.waitUntil(15000) {
+            compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() && model.screen.shop?.name == name && !model.screen.busy
+        }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Ask Dhanora").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { model.connect(url, requireNotNull(System.getenv("DHANORA_TEST_TOKEN"))) }
+        waitForShop("Patil Kirana")
+        compose.onNodeWithText("Switch shop").performClick()
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasText("Add shop") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Add shop").performClick()
+        compose.onNodeWithText("Shop name").performSemanticsAction(SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("Pune Branch")) }
+        compose.onNodeWithText("Create shop").performClick()
+        waitForShop("Pune Branch")
+        org.junit.Assert.assertTrue(model.screen.dashboard!!.bills.isEmpty())
+        compose.onNodeWithText("Switch shop").performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Patil Kirana").fetchSemanticsNodes().isNotEmpty() && !model.screen.busy }
+        compose.onNodeWithText("Patil Kirana").performClick()
+        waitForShop("Patil Kirana")
+        org.junit.Assert.assertTrue(model.screen.conversation.isEmpty())
+    }
+
+    @Test
     fun ownerCanLaunchChooseASampleAndReadItsPaymentReceipt() {
         compose.waitUntil(15000) {
             compose.onAllNodesWithText("Supplier bills").fetchSemanticsNodes().isNotEmpty()

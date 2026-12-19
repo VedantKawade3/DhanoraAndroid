@@ -19,7 +19,15 @@ internal fun JSONObject.optionalString(key: String): String? = if (isNull(key)) 
 internal fun JSONObject.optionalLong(key: String): Long? = if (isNull(key)) null else getLong(key)
 
 internal data class Draft(val name: String, val mime: String, val key: String, val file: File)
-internal data class Session(val endpoint: String, val token: String)
+internal data class Session(val endpoint: String, val token: String, val shopId: String? = null) {
+    // Do not persist tokens or share pending work between different credentials.
+    val account: String = MessageDigest.getInstance("SHA-256")
+        .digest((endpoint + "\n" + token).toByteArray()).joinToString("") { "%02x".format(it) }
+    val slot get() = "connected-$account-$shopId"
+}
+
+internal data class Shop(val id: String, val name: String, val limit: Long, val paused: Boolean, val notice: String)
+internal data class ShopDirectory(val items: List<Shop>, val canCreate: Boolean, val suppliers: List<Pair<String, String>>)
 internal data class Dashboard(val budget: JSONObject, val bills: List<JSONObject>, val suppliers: List<JSONObject>, val nextCursor: String? = null)
 
 internal class ServiceError(val status: Int, val code: String, message: String) : Exception(message)
@@ -47,6 +55,7 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
             connection.connectTimeout = 10_000
             connection.readTimeout = if (path == "/invoices" && method == "POST") 160_000 else 25_000
             connection.instanceFollowRedirects = false
+            session.shopId?.let { connection.setRequestProperty("X-Dhanora-Shop", it) }
             connection.setRequestProperty("Authorization", "Bearer ${session.token}")
             connection.setRequestProperty("Accept", "application/json")
             if (key != null) connection.setRequestProperty("Idempotency-Key", key)
@@ -69,6 +78,24 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
         }
     }
 
+    fun shops(): ShopDirectory {
+        val response = request("/shops")
+        return ShopDirectory(
+            response.getJSONArray("items").objects().map {
+                Shop(it.getString("id"), it.getString("name"), it.getLong("weeklyLimitPaise"),
+                    it.getBoolean("paused"), it.getString("notice"))
+            }, response.getBoolean("canCreate"),
+            response.getJSONArray("supplierOptions").objects().map { it.getString("id") to it.getString("name") }
+        )
+    }
+
+    fun createShop(name: String, limitPaise: Long, suppliers: List<String>, key: String): String {
+        val body = JSONObject().put("name", name.trim()).put("weeklyLimitPaise", limitPaise).put("supplierIds", JSONArray(suppliers))
+        return request("/shops", "POST", key, "application/json") {
+            it.write(body.toString().toByteArray(Charsets.UTF_8))
+        }.getString("id")
+    }
+
     fun ask(message: String, language: String, context: JSONArray = JSONArray()) =
         request("/assistant", "POST", type = "application/json") {
             val body = JSONObject().put("message", message).put("language", language).put("context", context)
@@ -77,6 +104,7 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
 
     override fun dashboard(): Dashboard {
         val budget = request("/budget")
+        check(session.shopId == null || budget.getString("merchantId") == session.shopId)
         val suppliers = request("/suppliers").getJSONArray("items").objects()
         val page = request("/invoices")
         return Dashboard(budget, page.getJSONArray("items").objects(), suppliers, page.optionalString("nextCursor"))
@@ -97,6 +125,7 @@ internal class ConnectedBills(private val session: Session) : BillsRepository {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000
             connection.readTimeout = 25_000
+            session.shopId?.let { connection.setRequestProperty("X-Dhanora-Shop", it) }
             connection.setRequestProperty("Authorization", "Bearer ${session.token}")
             if (connection.responseCode != 200) throw ServiceError(connection.responseCode, "original_error", "")
             val type = connection.contentType.orEmpty().substringBefore(';')
