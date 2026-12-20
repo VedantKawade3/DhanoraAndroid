@@ -22,6 +22,7 @@ class LiveVisionTest {
         val saved = client.detail(id)
         val info = saved.getJSONObject("investigation")
         assertTrue(info.getBoolean("visionConsulted"))
+        assertEquals("matched", info.getString("visionOutcome"))
         assertEquals("SmolVLM2-2.2B-Instruct", info.getString("model"))
         assertTrue(info.getJSONArray("evidence").objects().any { it.getString("quote") == "Buyer ref: PO-101" })
         assertEquals("owner_approval_required",saved.getJSONObject("invoice").getString("reasonCode"))

@@ -82,23 +82,48 @@ private fun Simulation(model: BillsModel) {
     var manual by remember { mutableStateOf("") }
     val result = model.screen.operation
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        if (it != null) model.exportReport(it, "demo")
+        if (it != null) model.exportReport(it, "demo", manual.toIntOrNull())
     }
     Text("Fresh isolated ledger. Your shops are unaffected.", color = Muted)
     Choice("Scenario", scenarios, scenario) { scenario = it; model.dismissResult(); manual = "" }
     Row {
         Button(onClick = {
+            manual = ""
             model.operate(JSONObject().put("action","demo").put("scenario",scenario),UUID.randomUUID().toString())
         },enabled = !model.screen.busy) { Text("Run simulation") }
         TextButton(onClick = { model.dismissResult(); manual = "" }) { Text("Reset") }
     }
     if (result?.has("cases") == true) {
         Text("Expected decisions " + result.getInt("passed") + " / " + result.getInt("checked"), fontWeight = FontWeight.Bold)
-        Text("Order matches " + result.getInt("matched") + " / " + result.getInt("labelled") +
-            " · Threats stopped " + result.getInt("caught") + " · " + result.getInt("elapsedMs") + " ms")
-        OutlinedTextField(manual, { manual = it.filter(Char::isDigit).take(2) }, label = { Text("Manual threats caught") })
-        manual.toIntOrNull()?.let { Text("Difference from manual baseline · " + (result.getInt("caught") - it)) }
-        TextButton(onClick = { save.launch("Dhanora-simulation.json") }) { Text("Save report") }
+        val metrics = result.optJSONObject("labelledMetrics")
+        if (metrics != null && metrics.optInt("documents") > 0) {
+            val count = metrics.getInt("documents")
+            Text("Labelled documents", style = MaterialTheme.typography.titleSmall)
+            Text("Order accuracy " + metrics.getInt("matchedOrders") + " / " + count)
+            Text("Approval compliance " + metrics.getInt("compliantDecisions") + " / " + count)
+            Text("Unsafe approvals " + metrics.getInt("unsafeApprovals"))
+        } else if (result.optInt("labelled") > 0) {
+            Text("Order matches " + result.getInt("matched") + " / " + result.getInt("labelled"))
+        }
+        val total = result.optInt("threatsTotal", -1)
+        val denominator = if (total >= 0) " / $total" else ""
+        Text("Threats stopped " + result.getInt("caught") + denominator + " · " + result.getInt("elapsedMs") + " ms")
+        if (total > 0) {
+            val invalidCount = (manual.toIntOrNull() ?: 0) > total
+            OutlinedTextField(manual, { manual = it.filter(Char::isDigit).take(2) },
+                label = { Text("Threats caught by hand (optional)") }, isError = invalidCount, singleLine = true,
+                supportingText = {
+                    Text(if (invalidCount) "Enter a count from 0 to $total."
+                        else "Informal comparison only. Use the same cases. To score a blind review, use the CSV evaluation tool.")
+                })
+            manual.toIntOrNull()?.takeUnless { invalidCount }?.let {
+                Text("Agent count minus your entry · " + (result.getInt("caught") - it))
+            }
+        }
+        TextButton(
+            enabled = !model.screen.busy && (manual.isEmpty() || (manual.toIntOrNull() ?: -1) in 0..total),
+            onClick = { save.launch("Dhanora-simulation.json") }
+        ) { Text("Save report") }
         result.getJSONArray("cases").objects().forEach { item ->
             var open by remember(item) { mutableStateOf(false) }
             HorizontalDivider(color = Hairline)
