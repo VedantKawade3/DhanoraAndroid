@@ -198,8 +198,8 @@ internal fun invoiceTrail(invoice: JSONObject): List<String> {
         "unverified_supplier" -> 1
         "duplicate_invoice" -> 2
         "payee_changed", "owner_rejected" -> 3
-        "po_mismatch" -> 4
-        "owner_approval_required", "mandate_missing" -> 5
+        "po_mismatch", "order_balance_exceeded" -> 4
+        "owner_approval_required", "mandate_missing", "scheduled", "suspicious_document" -> 5
         "budget_exceeded" -> 6
         else -> return List(7) { "skipped" }
     }

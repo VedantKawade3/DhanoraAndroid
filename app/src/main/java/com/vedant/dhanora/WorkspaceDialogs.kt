@@ -140,6 +140,8 @@ internal fun UploadDialog(
                     CloseButton(words, controlsEnabled, dismiss)
                 }
                 if (failure != null) FailureBanner(failure)
+                if (!submitting) Text(words(if (connected) R.string.connected_upload else R.string.local_upload),
+                    style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
                 if (paused) Text(if (words.marathi) "नवीन पेमेंट थांबवले आहेत" else "New payments paused", color = Amber)
                 if (draft == null) {
                     val shape = RoundedCornerShape(10.dp)
@@ -249,6 +251,9 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
     var expanded by rememberSaveable(id) { mutableStateOf(false) }
     var note by rememberSaveable(id) { mutableStateOf("") }
     val scroll = key(id) { rememberScrollState() }
+    LaunchedEffect(id, bill.optInt("version"), failure) {
+        if (failure != null || bill.optInt("version") > 1) scroll.scrollTo(0)
+    }
 
     WorkspaceModal(bottomSheet = true, busy = busy, onClose = model::closeDetail) { dismiss, controlsEnabled ->
         Box(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
@@ -287,19 +292,8 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                             Text(if (model.marathi) "नवीन पेमेंट थांबवले आहेत" else "New payments paused. You can still reject this bill.", color = Amber)
                         }
                         DecisionCallout(bill, supplier, words, model.marathi)
-                        detail.optJSONArray("agents")?.let { agents ->
-                            Text(if (model.marathi) "एजंट तपासणी" else "Agent checks", style = MaterialTheme.typography.titleMedium)
-                            agents.objects().forEach { item ->
-                                Text(item.getString("agent")+" · "+item.getString("message"), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+                        DecisionBalances(detail, words)
                         detail.optJSONObject("investigation")?.let { investigation ->
-                            Text(words(R.string.invoice_investigation), style = MaterialTheme.typography.titleMedium)
-                            val steps = investigation.getJSONArray("steps")
-                            for (index in 0 until steps.length()) Text(steps.getString(index), style = MaterialTheme.typography.bodySmall)
-                            investigation.getJSONArray("evidence").objects().forEach { item ->
-                                Text(item.getString("field") + " · " + item.getString("quote"), style = MaterialTheme.typography.bodySmall)
-                            }
                             investigation.optionalString("question")?.takeIf { status == "held" }?.let { question ->
                                 Text(if (model.marathi) investigation.optionalString("questionMr") ?: question else question)
                                 if (investigation.optionalString("answerField") != null) {
@@ -360,6 +354,7 @@ internal fun BillDetails(detail: JSONObject, dashboard: Dashboard?, words: Wordi
                                 }) { Icon(painterResource(R.drawable.nav_copy), words(R.string.copy_receipt)) }
                             }
                         }
+                        if (model.screen.connected) InvestigationTimeline(detail, words)
                         HorizontalDivider(color = Hairline)
                         val checks = detail.getJSONArray("checks").objects()
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -418,7 +413,8 @@ private fun DecisionCallout(bill: JSONObject, supplier: String, words: Wording, 
     val status = bill.optString("status")
     val reason = bill.optString("reasonCode")
     val (icon, color, prefix) = when (status) {
-        "held" -> Triple(R.drawable.nav_pause, Amber, words(R.string.no_payment))
+        "held" -> Triple(R.drawable.nav_pause, Amber, if (bill.optLong("paidPaise") > 0L)
+            words(R.string.partial_paid, paise(bill.getLong("paidPaise"))) else words(R.string.no_payment))
         "processing" -> Triple(R.drawable.nav_clock, Jade, words(R.string.processing))
         "paid" -> Triple(R.drawable.nav_check, Green, words(R.string.paid))
         else -> Triple(R.drawable.nav_close, Red, words(statusResource(status)))
@@ -608,6 +604,7 @@ private val evidenceMr = mapOf(
     "duplicate_invoice" to "दुबार बिल आढळले",
     "payee_changed" to "खाते जुळले नाही",
     "po_mismatch" to "खरेदी आदेश जुळला नाही",
+    "order_balance_exceeded" to "खरेदी आदेशाची शिल्लक अपुरी आहे",
     "budget_exceeded" to "साप्ताहिक मर्यादा ओलांडली",
     "pass" to "पडताळले",
 )
