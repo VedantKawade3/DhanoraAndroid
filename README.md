@@ -2,6 +2,32 @@
 
 Capture, verify and review supplier bills in English or Marathi. The app ID is `com.vedant.dhanora`. The [Dhanora web repository](https://github.com/VedantKawade3/Dhanora) owns the shared sandbox backend and simulated payments.
 
+## Review the Android app
+
+**Caffeine++ · Incursion 2027 · RP-1** · [Python API and web dashboard](https://github.com/VedantKawade3/Dhanora) · [Two-client acceptance test](docs/dhanora/shared/INTEGRATION.md)
+
+| Mode | What to try | What it demonstrates |
+| --- | --- | --- |
+| Local demo | Add bill → Demo samples, then submit 01 through 06 in order | A stored synthetic week, local receipts, review and Marathi navigation. The app replays packaged outcomes for recognized files. |
+| Connected shop | Enter the shop HTTPS origin and your own sandbox credential, then upload a document | Shared OCR, verification, order balances, reserve checks, review decisions and receipts. |
+| Connected simulation | Run the week or all scenarios and save the report | A separate test ledger. The seven labelled documents have order matches, approval compliance and unsafe approvals. An optional manual count is self-reported. |
+
+In a connected bill, **Agent checks** shows the recorded read, retries, model outcome when applicable and quoted evidence. A matching AI suggestion still requires review. An order's allocated balance includes reservations. A projected cash shortfall shows how much can safely be paid at the time of the check. Reopening a bill may show a prior decision snapshot. The server rechecks eligibility on approval.
+
+These Android captures show the connected overview and upload flow before the investigation timeline update.
+
+<img src="docs/screens/home.png" alt="Patil Kirana dashboard on Android" width="230"> <img src="docs/screens/upload.png" alt="Android bill upload sheet" width="230">
+
+### Test on a disposable device
+
+For the device test, use a clean English Android emulator or a dedicated test profile with no saved drafts. The ledger test checks repeated submissions and changed-account protection with isolated preferences. The interface test opens Add bill, selects the packaged grocery image, submits it in local mode and verifies the sandbox receipt, paid status and ₹18,500 amount. The interface test writes a synthetic bill to local app storage.
+
+```sh
+sh gradlew :app:connectedDebugAndroidTest
+```
+
+Use the [manual acceptance procedure](docs/dhanora/shared/INTEGRATION.md) for the connected path. Before distributing, check app launch, camera permission, document selection, Marathi labels, rotation, offline recovery and export on the target hardware. Do not install an APK signed with a different key over an existing installation containing local-only data.
+
 ## Build
 
 Use JDK 25, the checked-in Gradle 9.6.0 wrapper, Android Gradle Plugin 9.5.3, Kotlin Compose plugin 2.2.10, Android SDK 37.0 and Build Tools 36.0.0. The minimum Android version is API 24. Install the SDK components with Android Studio's SDK Manager and point Android Studio or `ANDROID_HOME` to that SDK.

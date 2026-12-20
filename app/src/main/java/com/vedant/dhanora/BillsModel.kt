@@ -173,10 +173,13 @@ internal class BillsModel(private val app: Application) : AndroidViewModel(app) 
             shop = changes.third.items.single { it.id == old.shop?.id })
     }
 
-    fun exportReport(uri: Uri, format: String) = launch { old ->
+    fun exportReport(uri: Uri, format: String, manualCaught: Int? = null) = launch { old ->
         withContext(Dispatchers.IO) {
-            val text = if (format == "demo") requireNotNull(old.operation).toString(2)
-                else ConnectedBills(requireNotNull(session)).export(format)
+            val text = if (format == "demo") {
+                val report = requireNotNull(old.operation)
+                val count = manualCaught?.takeIf { it in 0..report.optInt("threatsTotal", -1) }
+                JSONObject(report.toString()).put("manualCaught", count ?: JSONObject.NULL).toString(2)
+            } else ConnectedBills(requireNotNull(session)).export(format)
             requireNotNull(app.contentResolver.openOutputStream(uri)).use { it.write(text.toByteArray()) }
         }
         old

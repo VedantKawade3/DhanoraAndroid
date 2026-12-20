@@ -187,6 +187,8 @@ internal fun reasonResource(code: String) = when (code) {
     "duplicate_invoice" -> R.string.duplicate_invoice
     "payee_changed" -> R.string.payee_changed
     "po_mismatch" -> R.string.po_mismatch
+    "order_balance_exceeded" -> R.string.order_balance_exceeded
+    "cash_reserve" -> R.string.cash_reserve
     "budget_exceeded" -> R.string.budget_exceeded
     "extraction_uncertain" -> R.string.extraction_uncertain
     "unverified_supplier" -> R.string.unverified_supplier
@@ -206,6 +208,8 @@ private fun failureText(failure: Failure, words: Wording): String = when (failur
     "invalid_endpoint" -> words(R.string.endpoint_error)
     "unsupported_media_type", "missing_file" -> words(R.string.file_error)
     "file_too_large" -> words(R.string.file_too_large)
+    "cash_reserve" -> if (words.marathi || failure.message.isNullOrBlank()) words(R.string.cash_reserve)
+        else failure.message + " " + words(R.string.cash_guidance)
     "stale_review" -> words(R.string.stale_review)
     "refresh_needed" -> words(R.string.refresh_needed)
     "local_unknown_document" -> words(R.string.local_unknown)
@@ -310,8 +314,12 @@ private fun Workspace(model: BillsModel) {
                         Row(Modifier.fillMaxWidth().background(Color.White).heightIn(min = 64.dp).padding(horizontal = if (compact) 12.dp else 18.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             BrandMark(Modifier.size(34.dp))
-                            Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 4.dp),
-                                fontSize = if (compact) 20.sp else 23.sp, letterSpacing = (-1.4).sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                Text(stringResource(R.string.app_name), fontSize = if (compact) 20.sp else 23.sp,
+                                    letterSpacing = (-1.4).sp, fontWeight = FontWeight.Bold)
+                                Text(if (screen.connected) words(R.string.connected) else mode,
+                                    style = MaterialTheme.typography.labelSmall, color = Muted)
+                            }
                             LanguageSwitch(model.marathi, model::language)
                             var menu by remember { mutableStateOf(false) }
                             Box {
