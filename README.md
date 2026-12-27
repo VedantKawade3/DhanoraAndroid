@@ -84,6 +84,22 @@ Ask “Which bills need review?”, follow up with “Why?” and open a related
 
 The HTTPS test runner exercises the Compose assistant, the shared assistant endpoint, investigation routing, correction recall, and duplicate protection. Only use synthetic test data.
 
+## Run both repositories locally
+
+After the setup above, run this from the Android repository. Install pytest in the Python environment and set CHROMIUM_PATH to your Chromium or Chrome executable. The Android SDK needs platform 37.0 and build tools 36.0.0.
+
+```sh
+bash scripts/verify-round2.sh
+```
+
+The command runs the web build, SQLite suite, browser checks, benchmark, Android debug and test builds, lint and two separate HTTPS sessions. One session verifies invoice image handling with a fixed response. The other exercises the regular owner workflows. Each starts with a fresh sandbox. A failure stops the run. Results stay local. This works independently of GitHub Actions.
+
+- Set TEST_DATABASE_URL to a **disposable loopback** PostgreSQL admin connection to also run the PostgreSQL gate. The test account must be able to create and drop databases.
+- Add `--portable` only when the Robolectric native library is unavailable. This uses legacy graphics and omits the native logo pixel test. Normal CI keeps native graphics. If you have verified uninstrumented Android framework jars cached locally, point ROBOLECTRIC_FRAMEWORK_DIR to their directory.
+- Add `--live-vision` to also check both clients against a running local model. A missing model fails that run. The fixed-response check never counts as a model run.
+- For just the Android image protocol, run `node scripts/verify-connected.mjs ../Dhanora --protocol`. It accepts `--portable` too.
+- The device tests above remain separate. The combined command never installs an app or changes device data. When GitHub-hosted runners are available, open **Actions → Verify Android → Run workflow** and select the device option to also run the receipt and ledger checks on a new API 35 emulator. This extra step is off by default.
+
 ## Live vision integration test
 
 Build the matching Dhanora web branch and start the local llama.cpp server described in its **AI and safety boundaries** section. From the Android root, run the following with `JAVA_HOME` set to JDK 25.
