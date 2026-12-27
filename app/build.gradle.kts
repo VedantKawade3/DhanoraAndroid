@@ -89,3 +89,23 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Keep native graphics for normal builds. The explicit portable profile lets
+// developers run the connected checks without downloading the native library.
+val portableTests = providers.gradleProperty("dhanoraPortable").orNull == "true"
+if (portableTests) {
+    configurations.configureEach {
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
+}
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.graphicsMode", if (portableTests) "LEGACY" else "NATIVE")
+    if (portableTests) {
+        logger.lifecycle("Portable tests use legacy graphics and exclude BrandLaunchTest (native pixels).")
+        exclude("**/BrandLaunchTest*")
+        System.getenv("ROBOLECTRIC_FRAMEWORK_DIR")?.let {
+            systemProperty("robolectric.usePreinstrumentedJars", "false")
+            systemProperty("robolectric.dependency.dir", it)
+        }
+    }
+}
