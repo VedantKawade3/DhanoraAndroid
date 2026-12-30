@@ -20,6 +20,7 @@ if [[ -x "$web/.venv/bin/python" ]]; then
 fi
 export PYTHON="$(python -c 'import sys; print(sys.executable)')"
 export NEXT_TELEMETRY_DISABLED=1
+node --test scripts/vision-emulator.test.mjs
 # Keep the SQLite run separate even when a disposable PostgreSQL host is supplied.
 (cd "$web" && unset TEST_DATABASE_URL && npm run verify)
 if [[ -n "${TEST_DATABASE_URL:-}" ]]; then

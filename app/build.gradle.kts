@@ -36,6 +36,9 @@ android {
             enableSplit = false
         }
     }
+    // Run the same invoice flow in Robolectric and on a disposable emulator.
+    sourceSets.getByName("test").kotlin.directories.add("src/visionTest/kotlin")
+    sourceSets.getByName("androidTest").kotlin.directories.add("src/visionTest/kotlin")
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -103,9 +106,10 @@ tasks.withType<Test>().configureEach {
     if (portableTests) {
         logger.lifecycle("Portable tests use legacy graphics and exclude BrandLaunchTest (native pixels).")
         exclude("**/BrandLaunchTest*")
-        System.getenv("ROBOLECTRIC_FRAMEWORK_DIR")?.let {
-            systemProperty("robolectric.usePreinstrumentedJars", "false")
-            systemProperty("robolectric.dependency.dir", it)
-        }
+    }
+    // A local Android framework cache is independent of the graphics mode.
+    System.getenv("ROBOLECTRIC_FRAMEWORK_DIR")?.let {
+        systemProperty("robolectric.usePreinstrumentedJars", "false")
+        systemProperty("robolectric.dependency.dir", it)
     }
 }

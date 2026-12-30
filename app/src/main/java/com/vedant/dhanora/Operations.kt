@@ -17,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.util.UUID
@@ -149,9 +151,16 @@ internal fun Operations(model: BillsModel, initial: String, failure: String?, cl
         if (it != null) model.exportReport(it,format)
     }
     LaunchedEffect(Unit) { model.dismissResult(); model.desk() }
-    LaunchedEffect(tab, watching) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(tab, watching, lifecycle) {
         if (tab == "Activity" && watching) {
-            repeat(24) { delay(5000); model.desk(live = true) }
+            // Background time counts toward the two-minute watch limit.
+            repeat(24) {
+                delay(5000)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    model.desk(live = true)
+                }
+            }
             watching = false
         }
     }
