@@ -4,7 +4,7 @@ Capture, verify and review supplier bills in English or Marathi. The app ID is `
 
 ## Review the Android app
 
-**Caffeine++ · Incursion 2027 · RP-1** · [Python API and web dashboard](https://github.com/VedantKawade3/Dhanora) · [Two-client acceptance test](docs/dhanora/shared/INTEGRATION.md)
+**Caffeine++ · Incursion 2027 · RP-1** · [Python API and web dashboard](https://github.com/VedantKawade3/Dhanora)
 
 | Mode | What to try | What it demonstrates |
 | --- | --- | --- |
@@ -14,10 +14,6 @@ Capture, verify and review supplier bills in English or Marathi. The app ID is `
 
 In a connected bill, **Agent checks** shows the recorded read, retries, model outcome when applicable and quoted evidence. A matching AI suggestion still requires review. An order's allocated balance includes reservations. A projected cash shortfall shows how much can safely be paid at the time of the check. Reopening a bill may show a prior decision snapshot. The server rechecks eligibility on approval.
 
-These Android captures show the connected overview and upload flow before the investigation timeline update.
-
-<img src="docs/screens/home.png" alt="Patil Kirana dashboard on Android" width="230"> <img src="docs/screens/upload.png" alt="Android bill upload sheet" width="230">
-
 ### Test on a disposable device
 
 For the device test, use a clean English Android emulator or a dedicated test profile with no saved drafts. The ledger test checks repeated submissions and changed-account protection with isolated preferences. The interface test opens Add bill, selects the packaged grocery image, submits it in local mode and verifies the sandbox receipt, paid status and ₹18,500 amount. The interface test writes a synthetic bill to local app storage.
@@ -26,7 +22,7 @@ For the device test, use a clean English Android emulator or a dedicated test pr
 sh gradlew :app:connectedDebugAndroidTest
 ```
 
-Use the [manual acceptance procedure](docs/dhanora/shared/INTEGRATION.md) for the connected path. Before distributing, check app launch, camera permission, document selection, Marathi labels, rotation, offline recovery and export on the target hardware. Do not install an APK signed with a different key over an existing installation containing local-only data.
+Before distributing, check app launch, camera permission, document selection, Marathi labels, rotation, offline recovery and export on the target hardware. Do not install an APK signed with a different key over an existing installation containing local-only data.
 
 ## Build
 
@@ -57,7 +53,7 @@ Set `JAVA_HOME` to the JDK. The runner starts the Python API and static web buil
 
 ## Local demo
 
-Open **Add bill** and select the samples in numeric order. For each selected file, tap **Submit bill**. You can also use the Android file picker with the documents under [samples](docs/dhanora/shared/samples/). The demo stores its own results locally and works offline. The grocery image and PDF represent the same bill. A different document can be kept as a draft until you choose to submit it in connected mode.
+Open **Add bill** and select the samples in numeric order. For each selected file, tap **Submit bill**. You can also use the Android file picker with the documents under [samples](fixtures/dhanora/shared/samples/). The demo stores its own results locally and works offline. The grocery image and PDF represent the same bill. A different document can be kept as a draft until you choose to submit it in connected mode.
 
 The baseline is two paid, two held and two blocked bills, with ₹32,500 paid and ₹17,500 remaining. After recording the baseline, open the Shinde Packaging hold, reject it, and check the audit entry. Switch to Marathi and reopen the same bill to compare its status, ID and amount.
 
@@ -73,7 +69,7 @@ In connected mode tap **Switch shop** below the header or in the account menu. *
 
 In **Connection**, enter the web server's HTTPS origin or full `/api/v1` URL, plus a privately provisioned sandbox bearer token. The server must be reachable from the device and allow bearer authentication at that URL. The token is held in memory for the current app session, so reopen a session after a process restart. Local demo and connected drafts are stored separately, and a failed upload keeps its original request key. Use **Refresh** after returning to a connected session to see changes made in the web workspace.
 
-Follow the [two-client acceptance procedure](docs/dhanora/shared/INTEGRATION.md). Start the Python backend with a new local DHANORA_DB path and DATABASE_URL unset, use the same shop on both devices and compare the server-generated bill IDs, audit events and budget. Use a provider test or the built-in simulator. This app does not send real money.
+Start the Python backend with a new local DHANORA_DB path and DATABASE_URL unset, use the same shop on both devices and compare the server-generated bill IDs, audit events and budget. Use a provider test or the built-in simulator. This app does not send real money.
 
 
 ## Ask Dhanora

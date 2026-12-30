@@ -57,7 +57,7 @@ abstract class PackageDemoAssets : DefaultTask() {
 }
 
 val packageDemoAssets = tasks.register<PackageDemoAssets>("packageDemoAssets") {
-    handoff.set(rootProject.layout.projectDirectory.dir("docs/dhanora/shared"))
+    handoff.set(rootProject.layout.projectDirectory.dir("fixtures/dhanora/shared"))
     output.set(layout.buildDirectory.dir("generated/dhanoraDemoAssets"))
 }
 androidComponents {
