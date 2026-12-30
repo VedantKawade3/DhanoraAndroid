@@ -173,7 +173,14 @@
     <string name="timeline_retry">पुन्हा तपासणी</string>
     <string name="retry_ocr">दिशा तपासून मजकूर पुन्हा वाचला.</string>
     <string name="timeline_vision">दृश्य मॉडेल</string>
-    <string name="vision_matched">सुचवलेला आदेश छापील पुराव्याशी जुळला. मॉडेलच्या मदतीने केलेल्या पेमेंटसाठी मंजुरी आवश्यक आहे.</string>
+    <string name="vision_disabled">या सर्व्हरवर व्हिजन मॉडेल बंद आहे.</string>
+    <string name="vision_order_present">आदेश क्रमांक आधीच वाचला. व्हिजन मॉडेल वापरले नाही.</string>
+    <string name="vision_conflicts">छापील माहितीत विसंगती आहे. व्हिजन मॉडेल वापरले नाही.</string>
+    <string name="vision_typed">टाइप केलेल्या बिलासाठी व्हिजन मॉडेल वापरले नाही.</string>
+    <string name="vision_timeout">मॉडेलने वेळेत उत्तर दिले नाही. बिल स्वतः तपासा.</string>
+    <string name="vision_time">%1$.1f सेकंदांत प्रतिसाद मिळाला.</string>
+    <string name="vision_matched">आदेश क्रमांक बिलावरील छापील क्रमांकाशी जुळला.</string>
+    <string name="vision_order_mismatch">क्रमांक बिलावर छापल्याप्रमाणे वाचला. दुकानातील आदेशाशी तपशील जुळले नाहीत, त्यामुळे मंजुरी देता येत नाही.</string>
     <string name="vision_unavailable">मॉडेल उपलब्ध नाही. अंदाज स्वीकारलेला नाही.</string>
     <string name="vision_unconfirmed">मॉडेलची सूचना पडताळता आली नाही.</string>
     <string name="vision_unsafe">संशयास्पद सूचना आढळल्याने मॉडेल वापरले नाही.</string>
