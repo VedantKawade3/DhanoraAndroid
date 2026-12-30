@@ -11,9 +11,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.espresso.IdlingPolicies
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /** Run on a disposable English emulator. Only bundled synthetic bills are used. */
 class SandboxReceiptTest {
@@ -21,6 +23,21 @@ class SandboxReceiptTest {
 
     @Test
     fun opensLocalBillAndChecksReceipt() {
+        // Software rendering can take longer than Espresso's default timeout
+        // while the photo preview and upload dialog are being composed.
+        val master = IdlingPolicies.getMasterIdlingPolicy()
+        val resources = IdlingPolicies.getDynamicIdlingResourceErrorPolicy()
+        try {
+            IdlingPolicies.setMasterPolicyTimeout(180, TimeUnit.SECONDS)
+            IdlingPolicies.setIdlingResourceTimeout(150, TimeUnit.SECONDS)
+            submitSampleAndCheckReceipt()
+        } finally {
+            IdlingPolicies.setMasterPolicyTimeout(master.idleTimeout, master.idleTimeoutUnit)
+            IdlingPolicies.setIdlingResourceTimeout(resources.idleTimeout, resources.idleTimeoutUnit)
+        }
+    }
+
+    private fun submitSampleAndCheckReceipt() {
         compose.waitUntil(120_000) {
             compose.onAllNodesWithText("Supplier bills").fetchSemanticsNodes().isNotEmpty()
         }
