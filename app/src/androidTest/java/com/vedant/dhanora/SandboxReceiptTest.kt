@@ -1,6 +1,7 @@
 package com.vedant.dhanora
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -43,7 +44,18 @@ class SandboxReceiptTest {
         }
         compose.onNodeWithContentDescription("Upload bill").performClick()
         compose.onNodeWithText("Demo samples").performClick()
-        compose.onNodeWithText("01-grocery.jpg").performClick()
+        // A draft restored after an interrupted run has the same filename
+        // as this button. Require a new selection before submitting it.
+        val model = compose.runOnIdle { ViewModelProvider(compose.activity)[BillsModel::class.java] }
+        val previous = compose.runOnIdle { model.screen.draft?.key }
+        compose.onNode(hasText("01-grocery.jpg") and hasClickAction())
+            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(200_000) {
+            compose.runOnIdle {
+                val draft = model.screen.draft
+                !model.screen.busy && draft?.name == "01-grocery.jpg" && draft.key != previous
+            }
+        }
         compose.waitUntil(120_000) {
             compose.onAllNodes(hasText("Submit bill") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
@@ -52,7 +64,7 @@ class SandboxReceiptTest {
             compose.onAllNodesWithText("Sandbox receipt", ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.runOnIdle {
-            val screen = ViewModelProvider(compose.activity)[BillsModel::class.java].screen
+            val screen = model.screen
             val invoice = requireNotNull(screen.detail).getJSONObject("invoice")
             assertEquals("paid", invoice.getString("status"))
             assertEquals(1_850_000L, invoice.getLong("amountPaise"))
