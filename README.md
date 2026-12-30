@@ -22,6 +22,8 @@ For the device test, use a clean English Android emulator or a dedicated test pr
 sh gradlew :app:connectedDebugAndroidTest
 ```
 
+The ledger and receipt tests both passed on an Android 11 emulator (API 30) with the installed debug APK. They use stored sample outcomes. See [live invoice vision](#live-vision-integration-test) for the connected model tests.
+
 Before distributing, check app launch, camera permission, document selection, Marathi labels, rotation, offline recovery and export on the target hardware. Do not install an APK signed with a different key over an existing installation containing local-only data.
 
 ## Build
@@ -98,14 +100,31 @@ The command runs the web build, SQLite suite, browser checks, benchmark, Android
 
 ## Live vision integration test
 
-Build the matching Dhanora web branch and start the local llama.cpp server described in its **AI and safety boundaries** section. From the Android root, run the following with `JAVA_HOME` set to JDK 25.
+The installed app uses the vision model on the connected Python server. The offline sample viewer has no model. Use a trusted HTTPS API in **Connection** on a physical phone. The model key stays on the server.
+
+For a repeatable local check, install both repositories as siblings. Set `JAVA_HOME` to JDK 25 and configure the Android SDK. From the **web** checkout with its Python environment active, run the following.
 
 ```sh
-node scripts/verify-connected.mjs ../Dhanora --live-vision
+npm run build
+python scripts/vision/local.py setup
+python scripts/vision/local.py verify --android ../DhanoraAndroid
 ```
 
-This opt-in Robolectric test uses the Android network client over loopback HTTPS. The runner starts the Python API and uses the already running local vision server. The test submits a synthetic invoice and verifies the printed order reference, separate approval requirement, and zero spent or reserved funds. The regular connected suite runs without a model.
+The [live vision guide](https://github.com/VedantKawade3/Dhanora#ai-and-safety-boundaries) covers model options and prerequisites. The default launcher verifies Qwen3-VL-2B-Instruct and its projector. Use `--model smolvlm` on both Python commands for SmolVLM-500M. The Android test drives the Compose upload and results screens in Robolectric over loopback HTTPS. Use `--portable` on the verify command for legacy JVM graphics when necessary.
 
+To include the native app, start an unlocked disposable English emulator with no saved drafts. Append `--emulator emulator-5554` using its serial from `adb devices`. This installs the debug and instrumentation APKs and connects to a fresh shop over a temporary reverse port. Only the instrumentation process trusts the generated certificate. The release app and system certificates are unchanged. The device must have no personal data. The runner leaves the debug APKs installed.
+
+The runner waits for the package manager, mounted private storage and an unlocked Android user before installation. Android can report boot completion while these services are restarting. It compares each installed APK with the local build using SHA-256. It reuses an exact match, installs a missing or changed build and verifies the installed bytes before instrumentation. Run `node --test scripts/vision-emulator.test.mjs` to exercise the readiness and digest checks without installing anything. A successful device run records the API level, architecture and both APK digests in `emulator-device.json`.
+
+For a diagnostic on slow emulators, explicitly append `--emulator-headless` alongside `--emulator emulator-5554`. The installed APK imports both documents through its content provider, submits them through the real ViewModel over HTTPS, checks the saved evidence and tests the approval guard. This mode omits the activity and device screenshots. It records `installed-viewmodel` in the device report. The default device test records `installed-compose` and never falls back automatically. Both options retain the separate Chromium and JVM Compose runs when invoked through the Python launcher.
+
+The Compose test hands a PDF and a PNG to the app’s document importer via content URIs, taps **Submit bill**, checks the suggested order and quote on screen, and reloads each bill over HTTPS. PO-101 needs approval. For the unrecognized PO-739 the test tries to approve it directly through the API and requires HTTP 422 with `po_mismatch`. Neither case can spend or reserve funds. Camera capture and the operating system file picker are outside this check.
+
+The Python verification command also opens the Android shop in a fresh phone-sized Chromium session. It checks the same invoice IDs, evidence, response times and available actions without another upload. The `reopenedInBrowser` section of the report records which Android bills passed this comparison.
+
+A complete run saves `verified.json`, per-client evidence and browser screenshots under `.data/vision/<timestamp>` in the web checkout. Robolectric with native graphics also saves `android-*.png` from the Compose dialog. Portable mode skips those captures. The standard emulator run adds `emulator-*.png` from the installed APK. The verification fails on a skipped test, unexpected payment, mismatched reference or absent generation. A separate, manually started llama.cpp endpoint can be tested with `node scripts/verify-connected.mjs ../Dhanora --live-vision` from the Android root. Only the pinned launcher checks model hashes and server counters.
+
+The installed ViewModel test passed on an Android 9 emulator (API 28) with both pinned models. The installed Compose test passed on an Android 11 emulator (API 30) with Qwen3-VL-2B-Instruct and SmolVLM-500M-Instruct. Both bills stayed on hold in each shop. The installed APK digests matched the build outputs. A separate Compose test used Robolectric native graphics on API 35. The recorded runs include decisions, server counters and the invoices reopened in the browser.
 
 ## Operations and simulation
 
@@ -115,4 +134,4 @@ Select Simulation to run a single scenario, one week or all 12 cases. Tap each d
 
 The upload screen accepts one PDF, JPEG or PNG up to 4 MB. For a delayed submission, Queue for review retries one app-private draft while the app is open and connected to the same shop. A successful inbox upload requires review. Check the payment log before retrying a direct submission. Use View highlighted evidence to open an annotated copy where supported. A local viewer is required. Dictation requires Android 12 or later, on-device speech support, microphone permission and the installed language. Text input remains available.
 
-Use a non-commercial Vercel Hobby test deployment of the matching web checkout. Deploy its static UI and Python function together. The phone uses HTTPS and does not need database passwords, mail keys or model secrets. Installing a debug APK from a different signing key can fail. Back up any local-only demo work before changing installations. Use a separately signed release build for distribution.
+Connect to the matching Python API over HTTPS. It can run on your own machine behind a trusted HTTPS proxy with the vision model on loopback, or alongside the static UI on Vercel for non-commercial testing. The phone uses HTTPS and does not need database passwords, mail keys or model secrets. Installing a debug APK from a different signing key can fail. Back up any local-only demo work before changing installations. Use a separately signed release build for distribution.
