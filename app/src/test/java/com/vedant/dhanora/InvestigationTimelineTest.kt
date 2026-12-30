@@ -18,7 +18,8 @@ class InvestigationTimelineTest {
         val words = Wording(RuntimeEnvironment.getApplication(), false)
         val info = JSONObject().put("reader", "ocr").put("retried", true)
             .put("visionOutcome", "matched").put("model", "Vision")
-            .put("evidence", JSONArray().put(JSONObject().put("field", "order").put("quote", "Buyer ref: PO-101")))
+            .put("visionTrace", JSONObject().put("elapsedMs", 14300).put("generatedTokens", 6))
+            .put("evidence", JSONArray().put(JSONObject().put("field", "purchase order reference").put("quote", "Buyer ref: PO-101")))
         val detail = JSONObject().put("investigation", info)
             .put("agents", JSONArray().put(JSONObject().put("agent", "Supervisor").put("message", "Approval required.")))
         val trail = investigationTrail(detail, words)
@@ -26,8 +27,15 @@ class InvestigationTimelineTest {
         assertTrue(trail[0].detail.contains("OCR"))
         assertTrue(trail[1].detail.contains("repeated OCR"))
         assertTrue(trail[2].detail.contains("matched printed evidence"))
+        assertTrue(trail[2].detail.contains("14.3 s"))
         assertTrue(trail[3].detail.contains("Buyer ref: PO-101"))
         assertEquals("Approval required.", trail.last().detail)
+        detail.put("invoice", JSONObject().put("reasonCode", "po_mismatch"))
+        assertTrue(investigationTrail(detail, words)[2].detail.contains("approval is unavailable"))
+        val marathi = Wording(RuntimeEnvironment.getApplication(), true)
+        assertTrue(investigationTrail(detail, marathi)[2].detail.contains("मंजुरी देता येत नाही"))
+        info.remove("evidence")
+        assertTrue(investigationTrail(detail, words)[2].detail.contains("could not be verified"))
     }
 
     @Test

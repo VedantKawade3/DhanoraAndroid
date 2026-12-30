@@ -42,15 +42,35 @@ internal fun investigationTrail(detail: JSONObject, words: Wording): List<Findin
             if (info.optBoolean("retried")) {
                 add(Finding(words(R.string.timeline_retry), words(R.string.retry_ocr)))
             }
+            val reason = info.optionalString("visionReason")
             val outcome = when (info.optionalString("visionOutcome")) {
-                "matched" -> R.string.vision_matched
-                "unavailable" -> R.string.vision_unavailable
+                "matched" -> {
+                    val confirmed = info.optJSONArray("evidence")?.objects()?.any {
+                        it.optString("field") == "purchase order reference" && it.optString("quote").isNotBlank()
+                    } == true
+                    when {
+                        !confirmed -> R.string.vision_unconfirmed
+                        detail.optJSONObject("invoice")?.optString("reasonCode") == "po_mismatch" -> R.string.vision_order_mismatch
+                        else -> R.string.vision_matched
+                    }
+                }
+                "unavailable" -> if (reason == "timeout") R.string.vision_timeout else R.string.vision_unavailable
                 "unconfirmed" -> R.string.vision_unconfirmed
-                "skipped" -> if (info.optionalString("visionReason") == "instruction") R.string.vision_unsafe else null
+                "skipped" -> when (reason) {
+                    "instruction" -> R.string.vision_unsafe
+                    "disabled" -> R.string.vision_disabled
+                    "order_present" -> R.string.vision_order_present
+                    "conflicts" -> R.string.vision_conflicts
+                    "typed" -> R.string.vision_typed
+                    else -> null
+                }
                 else -> null
             }
             if (outcome != null) {
-                add(Finding(info.optionalString("model") ?: words(R.string.timeline_vision), words(outcome)))
+                val trace = info.optJSONObject("visionTrace")
+                val duration = if (trace != null && trace.optInt("generatedTokens") > 0 && trace.has("elapsedMs"))
+                    " " + words(R.string.vision_time, trace.getLong("elapsedMs") / 1000.0) else ""
+                add(Finding(info.optionalString("model") ?: words(R.string.timeline_vision), words(outcome) + duration))
             }
             info.optJSONObject("memory")?.optionalString("label")?.let {
                 add(Finding(words(R.string.timeline_memory), words(R.string.memory_used, it)))
